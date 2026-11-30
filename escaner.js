@@ -117,12 +117,13 @@ async function escanear() {
     });
     const pr =
       'Esto es UN albarán o factura de proveedor de un restaurante en España' + (imgs.length > 1 ? ', en varias páginas' : '') + '. Extrae los datos y responde SOLO con JSON con esta forma exacta:\n' +
-      '{"proveedor":"nombre comercial del proveedor","fecha":"AAAA-MM-DD","albaran":"número de albarán o factura","base_imponible":número sin IVA o null,"total":número con IVA o null,"lineas":[{"descripcion":"nombre del producto tal como está escrito","cantidad":número,"unidad":"kg"|"l"|"ud","contenido":número o null,"contenido_unidad":"g"|"kg"|"ml"|"cl"|"l"|null,"precio":número,"importe":número}]}\n' +
+      '{"proveedor":"nombre comercial del proveedor","fecha":"AAAA-MM-DD","albaran":"número de albarán o factura","base_imponible":número sin IVA o null,"total":número con IVA o null,"lineas":[{"descripcion":"nombre del producto tal como está escrito","cantidad":número,"unidad":"kg"|"l"|"ud"|"caja","unidades_por_caja":número o null,"contenido":número o null,"contenido_unidad":"g"|"kg"|"ml"|"cl"|"l"|null,"precio":número,"importe":número}]}\n' +
       'Cómo rellenar cada línea, copiando lo que pone el documento SIN hacer tú las cuentas:\n' +
       '- descripcion: copia el texto del producto letra por letra (mismas palabras, abreviaturas, marcas y medidas). No lo traduzcas, resumas ni corrijas.\n' +
-      '- cantidad y unidad: lo que factura el documento, con su unidad. KG → "kg"; L o LTR → "l"; UD, UN, botes, botellas, latas, bolsas, bandejas, cajas o paquetes → "ud" y cantidad = cuántos.\n' +
-      '- contenido y contenido_unidad: SOLO cuando unidad es "ud": cuánto pesa o trae CADA una de esas unidades según la descripción o el documento ("Nata 1L" → 1 y "l"; "Rúcula bandeja 125 g" → 125 y "g"; "Agua caja 6x1,5L" facturada por cajas → 9 y "l"). Si no lo dice en ningún sitio, null. No lo inventes.\n' +
-      '- precio: precio de UNA unidad facturada, sin IVA y con el descuento de la línea ya aplicado.\n' +
+      '- cantidad y unidad: lo que factura el documento, con su unidad. KG → "kg"; L o LTR → "l"; cajas o packs → "caja" y cantidad = cuántas cajas; UD, UN, botes, botellas, latas, bolsas, bandejas o paquetes sueltos → "ud" y cantidad = cuántos.\n' +
+      '- unidades_por_caja: SOLO cuando unidad es "caja": cuántas unidades trae cada caja (en "24x33cl" son 24). Si no lo dice, null.\n' +
+      '- contenido y contenido_unidad: SOLO con "ud" o "caja": cuánto pesa o trae CADA unidad suelta ("Nata 1L" → 1 y "l"; "Rúcula bandeja 125 g" → 125 y "g"; en "24x33cl" → 33 y "cl"). Si no lo dice en ningún sitio, null. No lo inventes.\n' +
+      '- precio: precio de UNA unidad facturada (de una caja si unidad es "caja"), sin IVA y con el descuento de la línea ya aplicado.\n' +
       '- importe: importe de la línea sin IVA.\n' +
       'Números con punto decimal. Si un dato no se lee, null. No inventes líneas. No incluyas como línea los totales, el IVA, los portes ni los descuentos generales.\n' +
       'Proveedores conocidos: ' +
@@ -172,21 +173,43 @@ function lineaEscaneada(l, pvx, memo) {
     p = parecidoProv(desc, pvx);
     porParecido = !!p;
   }
+  /* ¿Va por cajas? Solo en barra: lo que se hizo la otra vez; si no, lo que dice el albarán */
+  const enCaja = l.unidad === 'caja',
+    texto = cajaDe(desc),
+    nCaja = numCaja(l.unidades_por_caja) || (texto && texto.n) || 0,
+    cu = FMT_U[String(l.contenido_unidad || '').toLowerCase().trim()],
+    mlIA = enCaja && cu && cu[0] === 'l' ? (Number(l.contenido) || 0) * cu[1] : 0;
+  let caja = null;
+  if (antes && antes.caja) caja = { cajas: c, n: antes.caja.n, ml: antes.caja.ml, precio: r3(pr) };
+  else if (!(antes && antes.sinCaja) && zonaCompra(pvx) === 'barra' && (enCaja || (texto && pr >= 4)))
+    caja = { cajas: c, n: nCaja || (p && p.caja && p.caja.n) || 0, ml: mlIA || (texto && texto.ml) || (p && p.caja && p.caja.ml) || 0, precio: r3(pr) };
+  /* Una caja fuera de barra es una unidad con todo su contenido */
+  const total = enCaja && nCaja && Number(l.contenido) > 0 ? Number(l.contenido) * nCaja : l.contenido;
   const orig = { cantidad: c, unidad: u, precio: r3(pr) },
-    alt = aKgL({ cantidad: c, unidad: u, precio: pr, importe: im, contenido: l.contenido, contenido_unidad: l.contenido_unidad, desc: desc + ' ' + (p ? p.nombre : '') }),
+    alt = caja ? null : aKgL({ cantidad: c, unidad: u, precio: pr, importe: im, contenido: total, contenido_unidad: l.contenido_unidad, desc: desc + ' ' + (p ? p.nombre : '') }),
     x = Object.assign(
       { desc: desc, nombre: p ? p.nombre : (antes && !antes.productoId && antes.nombre) || desc, pid: p ? p.id : '', importe: im, orig: orig, alt: alt, vetos: vetos, porParecido: porParecido },
       orig,
     );
+  if (caja) {
+    x.caja = caja;
+    aplicarCaja(x);
+    return x;
+  }
+  if (antes && antes.sinCaja) x.sinCaja = true;
   if (alt && (antes ? !!antes.conv : !!(p && p.unidad === alt.unidad))) Object.assign(x, alt);
   /* La unidad que se corrigió a mano la otra vez */
-  else if (antes && !antes.conv && antes.unidad !== u) x.unidad = antes.unidad;
+  else if (antes && !antes.conv && !antes.caja && antes.unidad !== u) x.unidad = antes.unidad;
   return x;
 }
 /* El producto al que afectaría guardar la línea: el enlazado, o el que se va a renombrar */
 const prodDeLinea = (l) => prod(l.pid) || (l.antes && l.modo === 'renombrar' ? prod(l.antes) : null);
+/* Un precio que se multiplica o divide por más de tres suele ser una unidad mal puesta (una caja
+   apuntada como unidad): no se marca solo */
+const saltoRaro = (l, p) => !!(p && p.precio > 0.01 && (l.precio > p.precio * 3 || l.precio < p.precio / 3));
 /* Qué se propone hacer en Precios con una línea (lo marcado por defecto) */
 function proponer(l, prov, aMano) {
+  aplicarCaja(l);
   const p = prodDeLinea(l),
     no = l.dijoNo || (l.dijoNo = {});
   l.pasar = !!(p && puedeArea(p) && p.unidad === 'ud' && l.conv && l.unidad !== 'ud' && !no.pasar && !callada(l, 'pasar'));
@@ -198,6 +221,7 @@ function proponer(l, prov, aMano) {
     Math.abs(p.precio - l.precio) >= 0.005 &&
     !no.act &&
     !callada(l, 'act') &&
+    !saltoRaro(l, p) &&
     (aMano || !p.proveedor || !prov || norm(p.proveedor) === norm(prov))
   );
   l.nuevo = !prod(l.pid) && (!l.antes || l.modo === 'nuevo') && !!l.nombre.trim() && (l.forzado || (!no.nuevo && !callada(l, 'nuevo')));
@@ -231,6 +255,7 @@ const scBoton = (act, texto, extra) => '<button class="link" type="button" data-
 const scMarca = (campo, marcada, texto) => '<label class="check"><input type="checkbox" data-sc="' + campo + '"' + (marcada ? ' checked' : '') + '> ' + texto + '</label>';
 /* La unidad: como viene en el albarán o pasada a kg/L */
 function unidadHTML(l) {
+  if (l.caja) return cajaNotaHTML(l.caja);
   const o = l.orig;
   if (l.conv)
     return (
@@ -256,6 +281,7 @@ function precioHTML(l, p) {
   if (!dif) return '<span class="hint">Mismo precio que en Precios.</span>';
   if (callada(l, 'act')) return '';
   return (
+    (saltoRaro(l, p) ? '<span class="hint" style="color:var(--warn)">El precio cambia mucho: revisa la unidad antes de actualizar.</span>' : '') +
     (puedeArea(p)
       ? scMarca('act', l.act, 'Actualizar precio: ' + fEur.format(p.precio) + ' → ' + fEur.format(l.precio))
       : '<span class="hint" style="color:var(--warn)">Precio distinto (' + fEur.format(p.precio) + ' en Precios → ' + fEur.format(l.precio) + '): ' + PEND_TXT + '.</span>') +
@@ -352,7 +378,7 @@ function vEscaneo() {
           k +
           '"><span class="hint">' +
           esc(l.desc) +
-          '</span><div class="sc-g"><div class="field"><label for="scn-' +
+          '</span><div class="sc-g' + (l.caja ? ' con-caja' : '') + '"><div class="field"><label for="scn-' +
           k +
           '">Producto</label><input id="scn-' +
           k +
@@ -361,23 +387,28 @@ function vEscaneo() {
           '"></div>' +
           '<div class="field"><label for="scc-' +
           k +
-          '">Cantidad</label><input class="num" id="scc-' +
+          '">' + (l.caja ? 'Cajas' : 'Cantidad') + '</label><input class="num" id="scc-' +
           k +
           '" data-sl="cantidad" type="text" inputmode="decimal" value="' +
-          esc(show(l.cantidad)) +
+          esc(show(l.caja ? l.caja.cajas : l.cantidad)) +
           '"></div>' +
           '<div class="field"><label for="scp-' +
           k +
           '">Precio</label><div class="precio"><input class="num" id="scp-' +
           k +
           '" data-sl="precio" type="text" inputmode="decimal" value="' +
-          esc(show(l.precio)) +
+          esc(show(l.caja ? l.caja.precio : l.precio)) +
           '"><select data-sl="unidad" aria-label="Unidad">' +
-          ['kg', 'l', 'ud']
-            .map((x) => '<option value="' + x + '"' + (x === l.unidad ? ' selected' : '') + '>' + UDP[x] + '</option>')
+          /* «Caja» se ofrece en barra */
+          (l.caja || zonaEscaneo() === 'barra' ? ['kg', 'l', 'ud', 'caja'] : ['kg', 'l', 'ud'])
+            .map((x) => '<option value="' + x + '"' + (x === (l.caja ? 'caja' : l.unidad) ? ' selected' : '') + '>' + (x === 'caja' ? '€/caja' : UDP[x]) + '</option>')
             .join('') +
           '</select></div></div>' +
-          '<button class="icon" type="button" data-act="sc-quitar" aria-label="Quitar línea">×</button></div><div class="sc-n" data-out="n">' +
+          '<button class="icon" type="button" data-act="sc-quitar" aria-label="Quitar línea">×</button></div>' +
+          (l.caja
+            ? '<div class="sc-caja">' + campoCaja('sccn-' + k, 'data-sl="cn"', 'Unidades por caja', l.caja.n, '24') + campoCaja('sccm-' + k, 'data-sl="cml"', 'ml por unidad', l.caja.ml, '330') + '</div>'
+            : '') +
+          '<div class="sc-n" data-out="n">' +
           notaLinea(l) +
           '</div></div>',
       )
@@ -397,6 +428,12 @@ async function guardarEscaneo() {
   if (!String(e.recibe || '').trim()) {
     toast('Escribe quién recibió la mercancía.');
     $('sc-rec').focus();
+    return;
+  }
+  const sinN = e.lineas.findIndex((l) => l.caja && !(l.caja.n > 0));
+  if (sinN >= 0) {
+    toast('Escribe cuántas unidades trae la caja.');
+    if ($('sccn-' + sinN)) $('sccn-' + sinN).focus();
     return;
   }
   e.guardando = true;
@@ -442,6 +479,11 @@ async function guardarEscaneo() {
       }
       if (l.act && p.unidad === l.unidad && cambiarPrecio(p, l.precio)) act++;
     } else fuera++;
+    /* El producto recuerda de cuántas unidades es su caja */
+    if (p && l.caja && l.caja.n > 1 && puedeArea(p) && (!p.caja || p.caja.n !== l.caja.n || p.caja.ml !== l.caja.ml)) {
+      p.caja = { n: l.caja.n, ml: l.caja.ml };
+      guardar('productos', p, true);
+    }
     lineas.push({
       nombre: p ? p.nombre : l.nombre,
       productoId: p ? p.id : '',
@@ -450,6 +492,8 @@ async function guardarEscaneo() {
       precio: l.precio,
       desc: l.desc,
       conv: l.conv,
+      caja: l.caja,
+      sinCaja: l.sinCaja,
       no: no,
     });
   });

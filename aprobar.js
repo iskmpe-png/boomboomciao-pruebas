@@ -55,6 +55,10 @@ function aprobarPend(c, x) {
       guardar('productos', p, true);
     }
     const l = c.lineas[x.k];
+    if (l && l.caja && !p.caja) {
+      p.caja = { n: l.caja.n, ml: l.caja.ml };
+      guardar('productos', p, true);
+    }
     if (l && !l.productoId) {
       l.productoId = p.id;
       l.nombre = p.nombre;

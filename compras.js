@@ -83,7 +83,7 @@ function compraHTML(c) {
     '<div class="compra-d">' +
     (c.lineas.length
       ? '<div class="tabla"><table class="nivel"><thead><tr><th>Producto</th><th>Cantidad</th><th>Precio</th><th>Importe</th></tr></thead><tbody>' +
-        c.lineas.map((l) => '<tr><td>' + esc(l.nombre) + '</td><td>' + fNum(l.cantidad, 3) + ' ' + UDI[l.unidad] + '</td><td>' + fEur.format(l.precio) + UDP[l.unidad].slice(1) + '</td><td>' + fEur.format(importeLinea(l)) + '</td></tr>').join('') +
+        c.lineas.map((l) => '<tr><td>' + esc(l.nombre) + (l.caja ? cajaLineaHTML(l.caja) : '') + '</td><td>' + fNum(l.cantidad, 3) + ' ' + UDI[l.unidad] + '</td><td>' + fEur.format(l.precio) + UDP[l.unidad].slice(1) + '</td><td>' + fEur.format(importeLinea(l)) + '</td></tr>').join('') +
         '</tbody><tfoot><tr><td>Total sin IVA</td><td></td><td></td><td>' + fEur.format(c.importe) + '</td></tr></tfoot></table></div>'
       : '<p class="hint">Apuntada solo con el importe, sin productos.</p>') +
     (c.pendientes.length ? '<div class="rows">' + c.pendientes.map((x) => filaPend({ c: c, x: x }, false)).join('') + '</div>' : '') +

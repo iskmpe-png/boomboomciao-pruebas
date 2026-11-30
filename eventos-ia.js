@@ -13,7 +13,12 @@ function nuevoInput2(e) {
         proponer(l, escaneo.proveedor);
       });
     }
-    if (t.dataset.scg === 'proveedor' || t.dataset.scg === 'area')
+    /* Al cambiar de zona cambian las unidades que se ofrecen */
+    if (t.dataset.scg === 'area') {
+      vCompras();
+      return true;
+    }
+    if (t.dataset.scg === 'proveedor')
       escaneo.lineas.forEach((l, k) => {
         const n = q($('vista'), '.sc-l[data-k="' + k + '"] [data-out="n"]');
         if (n) n.innerHTML = notaLinea(l);
@@ -29,8 +34,31 @@ function nuevoInput2(e) {
     if (c === 'nombre') {
       l.nombre = t.value;
       enlazarLinea(l, prodPorNombre(t.value));
+    } else if (c === 'unidad' && (t.value === 'caja' || l.caja)) {
+      /* Pasar a «por cajas» o dejar de ir por cajas cambia los campos de la línea */
+      if (t.value === 'caja') {
+        const o = l.conv && l.orig ? l.orig : l,
+          g = cajaDe(l.desc) || (prodDeLinea(l) || {}).caja || {};
+        l.caja = { cajas: o.cantidad, n: g.n || 0, ml: g.ml || 0, precio: o.precio };
+        delete l.sinCaja;
+      } else {
+        l.cantidad = l.caja.cajas;
+        l.precio = l.caja.precio;
+        delete l.caja;
+        l.sinCaja = true;
+        l.unidad = uni(t.value);
+        l.orig = { cantidad: l.cantidad, unidad: l.unidad, precio: l.precio };
+      }
+      delete l.conv;
+      l.alt = null;
+      proponer(l, escaneo.proveedor, true);
+      vCompras();
+      return true;
     } else {
-      if (c === 'unidad') l.unidad = uni(t.value);
+      if (l.caja && (c === 'cantidad' || c === 'precio')) l.caja[c === 'cantidad' ? 'cajas' : 'precio'] = parse(t.value);
+      else if (c === 'cn') l.caja.n = numCaja(parse(t.value));
+      else if (c === 'cml') l.caja.ml = parse(t.value);
+      else if (c === 'unidad') l.unidad = uni(t.value);
       else l[c] = parse(t.value);
       /* Corregido a mano: la cuenta de la IA ya no vale */
       delete l.conv;

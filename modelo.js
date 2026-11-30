@@ -122,6 +122,8 @@ const nProd = (p) => ({
   /* Grupo para comparar que asigna la IA (producto + variedad + presentación) y el nombre que tenía entonces */
   ...(p.clave ? { clave: String(p.clave).slice(0, 60), claveDe: String(p.claveDe || '') } : {}),
   area: p.area === 'barra' || p.area === 'sala' ? p.area : '',
+  /* Se compra por cajas: unidades que trae y mililitros de cada una */
+  ...(p.caja ? { caja: { n: Number(p.caja.n) || 0, ml: Number(p.caja.ml) || 0 } } : {}),
   /* Uso general de la cocina (aceite de freidora, gas del soplete…): no va en ningún escandallo */
   general: !!p.general,
   anterior: Number(p.anterior) || 0,
@@ -192,6 +194,9 @@ const nCompra = (c) => ({
     ...(l.desc ? { desc: String(l.desc).slice(0, 160) } : {}),
     /* Propuestas de Precios que se rechazaron en esta línea: a la segunda no se vuelven a hacer */
     ...(Array.isArray(l.no) && l.no.length ? { no: l.no.map(String).slice(0, 8) } : {}),
+    ...(l.caja && Number(l.caja.n) > 0 ? { caja: { cajas: Number(l.caja.cajas) || 0, n: Number(l.caja.n), ml: Number(l.caja.ml) || 0, precio: Number(l.caja.precio) || 0 } } : {}),
+    /* Se quitó a mano lo de «por cajas»: no se vuelve a poner solo */
+    ...(l.sinCaja ? { sinCaja: true } : {}),
     ...(l.conv && Number(l.conv.c) > 0 ? { conv: { n: Number(l.conv.n) || 0, c: Number(l.conv.c), u: l.conv.u === 'l' ? 'l' : 'kg', pud: Number(l.conv.pud) || 0 } } : {}),
   })),
   /* Cambios que pidió cocina al subir el albarán y que el encargado tiene que aprobar:
