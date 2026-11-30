@@ -22,8 +22,6 @@
     return v || '';
   };
   const pon = (h) => (caja.innerHTML = h);
-  const estilo = P.get('estilo');
-  if (/^[abc]$/.test(estilo || '')) document.body.dataset.estilo = estilo;
   if (CFG.entorno === 'pruebas') $('prueba').hidden = false;
   const completo = CFG.url && window.supabase && /^[0-9a-f-]{36}$/i.test(rid);
   const sb = completo && window.supabase.createClient(CFG.url, CFG.key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'bbc-club' } });

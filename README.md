@@ -77,5 +77,5 @@ y probar primero en el entorno de pruebas.
 - APPCC: limpieza primero y foto obligatoria en los tres registros.
 - Horarios: panel semanal y lectura de la hoja con IA (`horarios.js`, `015-horarios.sql`). Alimenta el fichaje.
 - Fichaje sin horas nocturnas ni propuestas de corrección.
-- Club: landing en `club.html` (`?estilo=a|b|c`).
+- Club: landing en `club.html`, línea «Trattoria».
 - Antes de producción: scripts 010, 011, 013, 014 y 015, en ese orden.
