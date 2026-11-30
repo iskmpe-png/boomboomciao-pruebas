@@ -78,6 +78,7 @@ y probar primero en el entorno de pruebas.
 - Horarios: panel semanal y lectura de la hoja con IA (`horarios.js`, `015-horarios.sql`). Alimenta el fichaje.
 - Fichaje sin horas nocturnas ni propuestas de corrección.
 - Club: landing en `club.html`, línea «Trattoria».
+- En la app real, Fichar y Papeles solo los ve el usuario maestro hasta poner `fichajeAbierto: true` en `config.js`.
 - Cuenta y recuperación (4.3): una tarjeta por correo, enlace personal para guardarla y «Recuperar tarjeta» en Control › Club (`017-club-cuenta.sql`).
 - Sellos (4.2): la tarjeta enseña un QR que cambia cada minuto; sala lo sella en Hoy › Sellos del club (`sellos.js`, `016-sellos.sql`, después del 013).
 - Antes de producción: scripts 010, 011, 013, 014 y 015, en ese orden.

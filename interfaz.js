@@ -5,6 +5,8 @@ function pintarTabbar() {
   const t = $('tabbar');
   if (!t) return;
   const secs = TAB_ORDEN.filter((k) => SUBS[k]);
+  /* Sin «Fichar», su hueco lo ocupa el almacén */
+  if (!SUBS.fichar && SUBS.almacen) secs.push('almacen');
   t.innerHTML =
     secs
       .map(

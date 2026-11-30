@@ -22,7 +22,7 @@ function accionArea() {
   if (area === 'barra') return { t: 'Registrar una merma', h: 'almacen-mermas' };
   if (area === 'sala') return { t: 'Consultar carta y alérgenos', h: 'cocina-recetas' };
   if (area === 'cocina') return { t: 'Imprimir etiqueta', h: 'cocina-etiquetas' };
-  return esMaestro() || puede(2) ? { t: 'Ver las jornadas del equipo', h: 'fichar-jornadas' } : { t: 'Imprimir etiqueta', h: 'cocina-etiquetas' };
+  return SUBS.fichar && (esMaestro() || puede(2)) ? { t: 'Ver las jornadas del equipo', h: 'fichar-jornadas' } : { t: 'Imprimir etiqueta', h: 'cocina-etiquetas' };
 }
 function hoyHTML() {
   const nAp = S.appcc.filter((a) => a.fecha === hoy()).length,
@@ -30,8 +30,8 @@ function hoyHTML() {
     ac = accionArea();
   return (
     '<div class="hoy">' +
-    (typeof turnoHoyHTML === 'function' ? turnoHoyHTML() : '') +
-    (typeof avisoPapelesHTML === 'function' ? avisoPapelesHTML() : '') +
+    (SUBS.fichar && typeof turnoHoyHTML === 'function' ? turnoHoyHTML() : '') +
+    (SUBS.papeles && typeof avisoPapelesHTML === 'function' ? avisoPapelesHTML() : '') +
     '<div class="hoy-dos"><a class="loseta marino" href="#cocina-appcc"><span>Registros APPCC hoy</span><b>' + nAp + '</b></a>' +
     '<a class="loseta oro" href="#cocina-tareas"><span>Tareas pendientes</span><b>' + pend + '</b></a></div>' +
     (SUBS[ac.h.split('-')[0]] && SUBS[ac.h.split('-')[0]].some((x) => x[0] === ac.h.split('-')[1]) ? '<a class="btn primary grande" href="#' + ac.h + '">' + ac.t + '</a>' : '') +
