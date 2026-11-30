@@ -47,6 +47,7 @@ const SUBS = {
   inicio: [
     ['panel', 'Hoy'],
     ['turnos', 'Turnos y avisos'],
+    ['sellos', 'Sellos del club'],
   ],
   fichar: [
     ['marcar', 'Fichar'],

@@ -477,3 +477,10 @@ span.ho-d { cursor: default; }
 .ho-repite { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .ho-repite button { height: 44px; border-radius: 999px; border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); font: 700 0.9rem inherit; cursor: pointer; }
 .ho-repite button[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+
+/* ---- Sellos del club (sala) ---- */
+.se-res { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.se-res .cifra { font-size: 2rem; font-weight: 800; line-height: 1.1; }
+.se-sellos { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 52px); gap: 8px; }
+.se-sellos li { width: 52px; height: 52px; border-radius: 50%; border: 2px dashed var(--line); display: flex; align-items: center; justify-content: center; font-weight: 800; color: var(--muted); }
+.se-sellos li.si { border: 2px solid var(--accent); background: var(--accent); color: var(--on-accent); font-size: 1.3rem; }

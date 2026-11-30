@@ -101,6 +101,7 @@ function pintar() {
               grupo: 'vGrupo',
               manual: 'vManual',
               turnos: 'vTurnos',
+              sellos: 'vSellos',
               tareas: 'vTareas',
               marcar: 'vMarcar',
               mishoras: 'vMisHoras',

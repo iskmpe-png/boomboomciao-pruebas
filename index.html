@@ -25,7 +25,7 @@
 <link rel="stylesheet" href="retoques-movil.css?v=43">
 <link rel="stylesheet" href="zz-estilo.css?v=30">
 <link rel="stylesheet" href="zzz-pomodoro.css?v=30">
-<link rel="stylesheet" href="chaquetilla.css?v=43">
+<link rel="stylesheet" href="chaquetilla.css?v=46">
 </head>
 <body>
 
@@ -61,7 +61,7 @@
   <div class="m-pie" id="m-des" hidden><span class="lbl">Último cambio</span><button class="btn small" id="btn-des-menu" type="button">Deshacer</button></div>
   <div class="m-pie" id="m-copia" hidden><span class="lbl">Copia de datos</span><span class="m-bts"><button class="btn small" id="btn-copia" type="button">Descargar</button><button class="btn small" id="btn-restaurar" type="button" hidden>Restaurar</button></span><input id="f-copia" type="file" accept=".json,application/json" hidden></div>
   <div class="m-pie"><span class="lbl">Ajustes</span><button class="btn small" id="btn-ajustes" type="button">Apariencia y mi cuenta</button></div>
-  <div class="m-pie"><span class="lbl">Versión</span><span class="m-bts"><span id="m-ver">Chaquetilla 4.1</span><button class="btn small" id="btn-reparar" type="button" title="Borra la copia guardada en este dispositivo y descarga la última versión">Actualizar</button></span><span class="hint m-tirar">Para actualizar, desliza la pantalla hacia abajo desde arriba.</span></div>
+  <div class="m-pie"><span class="lbl">Versión</span><span class="m-bts"><span id="m-ver">Chaquetilla 4.2</span><button class="btn small" id="btn-reparar" type="button" title="Borra la copia guardada en este dispositivo y descarga la última versión">Actualizar</button></span><span class="hint m-tirar">Para actualizar, desliza la pantalla hacia abajo desde arriba.</span></div>
 </aside>
 <div id="toast" role="status" hidden></div>
 <div id="cocina" hidden></div>
@@ -78,13 +78,13 @@
 <script src="supabase.js" defer></script>
 <!-- La app, por partes. El orden importa: cada archivo usa lo que definen los anteriores.
      «defer»: se descargan todos a la vez y se ejecutan en este mismo orden al terminar de leer la página. -->
-<script src="base.js?v=30" defer></script>
+<script src="base.js?v=46" defer></script>
 <script src="modelo.js?v=30" defer></script>
 <script src="indices.js?v=30" defer></script>
 <script src="guardado.js?v=30" defer></script>
 <script src="calculo.js?v=30" defer></script>
 <script src="formatos.js?v=30" defer></script>
-<script src="pintado.js?v=30" defer></script>
+<script src="pintado.js?v=46" defer></script>
 <script src="carta.js?v=30" defer></script>
 <script src="ficha.js?v=30" defer></script>
 <script src="precios.js?v=30" defer></script>
@@ -125,7 +125,7 @@
 <script src="varios.js?v=30" defer></script>
 <script src="eventos-principales.js?v=30" defer></script>
 <script src="tema.js?v=30" defer></script>
-<script src="navegacion.js?v=30" defer></script>
+<script src="navegacion.js?v=46" defer></script>
 <script src="interfaz.js?v=30" defer></script>
 <script src="recibir.js?v=30" defer></script>
 <script src="copia.js?v=30" defer></script>
@@ -170,9 +170,10 @@
 <script src="mi-cuenta.js?v=30" defer></script>
 <script src="usuarios.js?v=30" defer></script>
 <script src="ia.js?v=30" defer></script>
-<script src="hoy.js?v=40" defer></script>
+<script src="hoy.js?v=46" defer></script>
 <script src="fichaje.js?v=43" defer></script>
 <script src="horarios.js?v=43" defer></script>
+<script src="sellos.js?v=46" defer></script>
 <script src="quiosco.js?v=40" defer></script>
 <script src="papeles.js?v=40" defer></script>
 <script src="socios.js?v=40" defer></script>

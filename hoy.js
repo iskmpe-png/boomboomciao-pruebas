@@ -35,6 +35,7 @@ function hoyHTML() {
     '<div class="hoy-dos"><a class="loseta marino" href="#cocina-appcc"><span>Registros APPCC hoy</span><b>' + nAp + '</b></a>' +
     '<a class="loseta oro" href="#cocina-tareas"><span>Tareas pendientes</span><b>' + pend + '</b></a></div>' +
     (SUBS[ac.h.split('-')[0]] && SUBS[ac.h.split('-')[0]].some((x) => x[0] === ac.h.split('-')[1]) ? '<a class="btn primary grande" href="#' + ac.h + '">' + ac.t + '</a>' : '') +
+    (area === 'sala' && nivel !== 'view' ? '<a class="btn oro grande" href="#inicio-sellos">Sellar tarjeta del club</a>' : '') +
     '</div>'
   );
 }

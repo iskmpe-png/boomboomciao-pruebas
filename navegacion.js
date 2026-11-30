@@ -44,7 +44,7 @@ const SECI = {
    Dueño y encargados lo ven todo. El equipo (cocina, barra, solo consulta) ve solo lo que usa en el día a día:
    sin precios, costes, ingeniería, menús ni comparaciones. */
 const SUBS_TODO = JSON.parse(JSON.stringify(SUBS));
-const MENU_EQUIPO = { inicio: ['panel', 'turnos'], fichar: ['marcar', 'mishoras'], cocina: ['tareas', 'recetas', 'produccion', 'etiquetas', 'appcc'], papeles: ['firmar'], almacen: ['inventario', 'compras', 'mermas'] };
+const MENU_EQUIPO = { inicio: ['panel', 'turnos', 'sellos'], fichar: ['marcar', 'mishoras'], cocina: ['tareas', 'recetas', 'produccion', 'etiquetas', 'appcc'], papeles: ['firmar'], almacen: ['inventario', 'compras', 'mermas'] };
 /* Lo que solo ve el usuario maestro (y, en «Jornadas», también quien gestiona un área) */
 const SOLO_MAESTRO = { plan: 1, tablets: 1, enviar: 1, club: 1 };
 function aplicarMenuRol() {
@@ -57,6 +57,7 @@ function aplicarMenuRol() {
     else if (MENU_EQUIPO[k]) SUBS[k] = SUBS_TODO[k].filter((x) => MENU_EQUIPO[k].indexOf(x[0]) >= 0).map((x) => x.slice());
   });
   if (!eq) SUBS.inicio = SUBS.inicio.concat(extra);
+  if (nivel === 'view') SUBS.inicio = SUBS.inicio.filter((x) => x[0] !== 'sellos');
   const m = esMaestro();
   if (SUBS.fichar) SUBS.fichar = SUBS_TODO.fichar.filter((x) => (SOLO_MAESTRO[x[0]] ? m : x[0] === 'jornadas' ? m || !eq : true)).map((x) => x.slice());
   if (SUBS.papeles) SUBS.papeles = SUBS_TODO.papeles.filter((x) => !SOLO_MAESTRO[x[0]] || m).map((x) => x.slice());
