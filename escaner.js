@@ -53,7 +53,8 @@ function parecidoProv(nombre, proveedor) {
   return mejor;
 }
 
-/* ---- Lectura con IA: primero el modelo rápido; si las cuentas no cuadran, el preciso ---- */
+/* ---- Lectura con IA: se enseña la del modelo rápido en cuanto llega. El preciso solo entra solo si el
+   rápido no responde a tiempo o no saca nada; si las cuentas no cuadran, se avisa y se puede pedir ---- */
 const sumaLeida = (d) => suma(d.lineas || [], (l) => Number(l.importe) || (Number(l.cantidad) || 0) * (Number(l.precio) || 0));
 /* Cuánto se aleja una lectura de lo que dice el documento (0 = cuadra) */
 function desvio(d) {
@@ -63,12 +64,12 @@ function desvio(d) {
   return d.lineas.some((l) => !(Number(l.cantidad) > 0) || !(Number(l.precio) > 0 || Number(l.importe) > 0)) ? 1 : 0;
 }
 /* Hasta 4 páginas por consulta; si hay más, se leen por tandas (de dos en dos) y se juntan las líneas */
-async function leerTandas(pr, imgs, nivel) {
+async function leerTandas(pr, imgs, nivel, signal) {
   const tandas = [];
   for (let k = 0; k < Math.max(1, imgs.length); k += 4) tandas.push(imgs.slice(k, k + 4));
   const rs = await enParalelo(
     tandas,
-    (t, k) => sAPI.json(pr + (tandas.length > 1 ? '\nEstas son las páginas ' + (k * 4 + 1) + ' a ' + (k * 4 + t.length) + ' de ' + imgs.length + '.' : ''), { images: t, cache: false, nivel: nivel }),
+    (t, k) => sAPI.json(pr + (tandas.length > 1 ? '\nEstas son las páginas ' + (k * 4 + 1) + ' a ' + (k * 4 + t.length) + ' de ' + imgs.length + '.' : ''), { images: t, cache: false, nivel: nivel, signal: signal }),
     2,
   );
   const d = Object.assign({}, rs[0] || {});
@@ -80,23 +81,79 @@ async function leerTandas(pr, imgs, nivel) {
   });
   return d;
 }
-async function leerAlbaran(pr, imgs) {
-  let rapida = null;
+/* Lo que se espera a la lectura rápida antes de pasar a la otra */
+const topeRapida = (paginas) => 40000 + Math.max(0, paginas - 1) * 10000;
+async function leerAlbaran(pr, imgs, mio) {
+  const corte = (mio.corte = new AbortController()),
+    reloj = setTimeout(() => corte.abort(), topeRapida(imgs.length));
   try {
-    rapida = await leerTandas(pr, imgs, 'simple');
-  } catch (e) {}
-  if (rapida && desvio(rapida) <= 0.03) return rapida;
-  if (escaneo) {
-    escaneo.repaso = true;
-    if (pant === 'compras') vCompras();
-  }
-  try {
-    const fina = await leerTandas(pr, imgs, 'alto');
-    return !rapida || desvio(fina) <= desvio(rapida) ? fina : rapida;
+    const d = await leerTandas(pr, imgs, 'simple', corte.signal);
+    if (desvio(d) < 9) return d;
   } catch (e) {
-    if (rapida && desvio(rapida) < 9) return rapida;
-    throw e;
+    if (escaneo !== mio) throw e;
+  } finally {
+    clearTimeout(reloj);
   }
+  mio.repaso = true;
+  if (pant === 'compras' && escaneo === mio) vCompras();
+  mio.corte = new AbortController();
+  return leerTandas(pr, imgs, 'alto', mio.corte.signal);
+}
+/* Pantalla de espera: cuenta los segundos mientras se lee */
+function esperaLectura(n, extra) {
+  const mio = (escaneo = Object.assign({ estado: 'leyendo', n: n, desde: Date.now() }, extra));
+  const reloj = setInterval(() => {
+    if (escaneo !== mio) return clearInterval(reloj);
+    const el = $('sc-seg');
+    if (el) el.textContent = Math.round((Date.now() - mio.desde) / 1000) + ' s';
+  }, 1000);
+  vCompras();
+  return mio;
+}
+/* Lo leído → la pantalla de revisión */
+function montarRevision(d, archivos, fuente) {
+  const prov = String((d && d.proveedor) || '').trim(),
+    pvx = proveedores().filter((x) => norm(x) === norm(prov))[0] || prov,
+    memo = memoriaAlbaranes();
+  const lineas = (Array.isArray(d && d.lineas) ? d.lineas : []).map((l) => lineaEscaneada(l, pvx, memo));
+  lineas.forEach((l) => proponer(l, pvx));
+  const fe = /^\d{4}-\d{2}-\d{2}$/.test((d && d.fecha) || '') ? d.fecha : hoy();
+  return {
+    estado: 'revisar',
+    proveedor: pvx,
+    fecha: fe,
+    albaran: String((d && d.albaran) || ''),
+    importe: r3(Number(d && d.base_imponible) || suma(lineas, (l) => l.importe) || 0),
+    total: Number(d && d.total) || 0,
+    lineas: lineas,
+    /* Los archivos leídos se guardan como prueba de la compra */
+    archivos: archivos,
+    recibe: miNombre(),
+    /* Para avisar si las cuentas no cuadran y poder volver a leerlo */
+    fuente: fuente,
+    cuadra: desvio(d) <= 0.03,
+    suma: d && Array.isArray(d.lineas) ? sumaLeida(d) : 0,
+    base: Number(d && d.base_imponible) || 0,
+  };
+}
+/* Volver a leerlo con el modelo preciso, a petición */
+async function releerAlbaran() {
+  const antes = escaneo;
+  if (!antes || !antes.fuente) return;
+  const mio = esperaLectura(antes.archivos.length, { repaso: true, volver: antes, corte: new AbortController() });
+  try {
+    const d = await leerTandas(antes.fuente.pr, antes.fuente.imgs, 'alto', mio.corte.signal);
+    if (escaneo !== mio) return;
+    const n = montarRevision(d, antes.archivos, antes.fuente);
+    n.recibe = antes.recibe;
+    n.area = antes.area;
+    escaneo = n;
+  } catch (e) {
+    if (escaneo !== mio) return;
+    escaneo = antes;
+    toast(errIA(e));
+  }
+  if (pant === 'compras') vCompras();
 }
 async function escanear() {
   if (!sAPI) {
@@ -106,12 +163,12 @@ async function escanear() {
   /* Fotos o PDF (escaneado o digital). Varias fotos = varias páginas del mismo albarán. */
   const fs = await elegirArchivos('image/*,.pdf', true);
   if (!fs.length) return;
-  escaneo = { estado: 'leyendo', n: fs.length };
-  vCompras();
+  const mio = esperaLectura(fs.length);
   try {
     const textos = [],
       imgs = [];
-    (await enParalelo(fs, leerDocumento, 3)).forEach((d) => {
+    /* Fotos a 1800 puntos: de sobra para leerlas y suben antes */
+    (await enParalelo(fs, (f) => leerDocumento(f, 1800), 3)).forEach((d) => {
       textos.push(...d.textos);
       imgs.push(...d.imagenes);
     });
@@ -129,26 +186,13 @@ async function escanear() {
       'Proveedores conocidos: ' +
       proveedores().join(', ') +
       (textos.length ? '\n\nTEXTO DEL DOCUMENTO (las columnas van separadas por ;):\n' + textos.join('\n').slice(0, 30000) : '');
-    const d = await leerAlbaran(pr, imgs);
-    const prov = String((d && d.proveedor) || '').trim(),
-      pvx = proveedores().filter((x) => norm(x) === norm(prov))[0] || prov,
-      memo = memoriaAlbaranes();
-    const lineas = (Array.isArray(d && d.lineas) ? d.lineas : []).map((l) => lineaEscaneada(l, pvx, memo));
-    lineas.forEach((l) => proponer(l, pvx));
-    const fe = /^\d{4}-\d{2}-\d{2}$/.test((d && d.fecha) || '') ? d.fecha : hoy();
-    escaneo = {
-      estado: 'revisar',
-      proveedor: pvx,
-      fecha: fe,
-      albaran: String((d && d.albaran) || ''),
-      importe: r3(Number(d && d.base_imponible) || suma(lineas, (l) => l.importe) || 0),
-      total: Number(d && d.total) || 0,
-      lineas: lineas,
-      /* Los archivos leídos se guardan como prueba de la compra */
-      archivos: fs,
-      recibe: miNombre(),
-    };
+    if (escaneo !== mio) return;
+    const d = await leerAlbaran(pr, imgs, mio);
+    if (escaneo !== mio) return;
+    escaneo = montarRevision(d, fs, { pr: pr, imgs: imgs });
   } catch (e) {
+    /* Cancelado mientras se leía: no se pisa nada */
+    if (escaneo !== mio) return;
     escaneo = { estado: 'error', msg: errIA(e) };
   }
   if (pant === 'compras') vCompras();
@@ -336,8 +380,8 @@ function vEscaneo() {
       '<section class="card estado"><strong>Leyendo el albarán…</strong><span>' +
       e.n +
       (e.n === 1 ? ' archivo' : ' archivos') +
-      (e.repaso ? '. Las cuentas no cuadraban: leyéndolo con más cuidado.' : '. Tarda unos segundos.') +
-      '</span></section>'
+      (e.repaso ? '. Leyéndolo con más cuidado: puede tardar más de un minuto.' : '. Tarda unos segundos.') +
+      ' <b id="sc-seg">' + Math.round((Date.now() - (e.desde || Date.now())) / 1000) + ' s</b></span><div class="acciones"><button class="btn" type="button" data-act="sc-cancelar">Cancelar</button></div></section>'
     );
   if (e.estado === 'error')
     return (
@@ -365,6 +409,11 @@ function vEscaneo() {
       ? '<p class="hint">' + ICO_CLIP + ' Se guardará ' + (e.archivos.length === 1 ? 'el archivo' : 'los ' + e.archivos.length + ' archivos') + ' como prueba: ' + esc(e.archivos.map((f) => f.name).join(', ')) + '</p>'
       : '') +
     (e.total ? '<p class="hint">Total con IVA en el albarán: ' + fEur.format(e.total) + '</p>' : '') +
+    (e.cuadra === false
+      ? '<p class="aviso">' +
+        (e.base > 0 ? 'Las líneas leídas suman ' + fEur.format(e.suma) + ' y el albarán dice ' + fEur.format(e.base) + '.' : 'Falta algún dato en las líneas.') +
+        ' Revísalas o pide otra lectura (tarda más y se pierden los cambios hechos aquí). <button class="link" type="button" data-act="sc-releer">Leer otra vez con más cuidado</button></p>'
+      : '') +
     '</section>' +
     '<div id="sc-extra" class="col">' + scExtraHTML() + '</div>' +
     '<section class="card"><h3>' +

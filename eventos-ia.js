@@ -163,8 +163,14 @@ function nuevoClick2(b, a) {
     escanear();
     return true;
   }
+  if (a === 'sc-releer') {
+    releerAlbaran();
+    return true;
+  }
   if (a === 'sc-cancelar') {
-    escaneo = null;
+    if (escaneo && escaneo.corte) escaneo.corte.abort();
+    /* Al cancelar una segunda lectura se vuelve a la revisión que ya había */
+    escaneo = (escaneo && escaneo.volver) || null;
     vCompras();
     return true;
   }
