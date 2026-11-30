@@ -1,6 +1,5 @@
-/* ---- Fichaje: fichar, mis horas, jornadas, horarios y usuario maestro ----
-   La hora la pone el servidor y nada se borra: las correcciones son apuntes nuevos que la otra parte
-   acepta o discute. La base de datos comprueba cada permiso (script 010). */
+/* ---- Fichaje: fichar, mis horas, jornadas y usuario maestro (los horarios, en horarios.js) ----
+   La hora la pone el servidor y nada se borra. La base de datos comprueba cada permiso (script 010). */
 const FI = {
   yo: null,
   plan: [],
@@ -48,17 +47,8 @@ function efectivos(l) {
   const fuera = new Set(l.filter((f) => f.corrige && ok(f)).map((f) => f.corrige));
   return l.filter((f) => f.tipo !== 'anula' && ok(f) && !fuera.has(f.id)).sort((a, z) => a.momento.localeCompare(z.momento) || a.id - z.id);
 }
-/* Minutos entre las 22:00 y las 06:00 de un tramo */
-function nocturnos(a, z) {
-  let n = 0;
-  for (let t = a; t < z; t += 60000) {
-    const h = Number(new Date(t).toLocaleTimeString('es-ES', { hour: '2-digit', hourCycle: 'h23', timeZone: ZONA_H }));
-    if (h >= 22 || h < 6) n++;
-  }
-  return n;
-}
 /* De una lista de apuntes de UNA persona a sus jornadas */
-function jornadas(l, conNoche) {
+function jornadas(l) {
   const r = [];
   let j = null,
     desde = 0,
@@ -78,13 +68,12 @@ function jornadas(l, conNoche) {
         j.falta = true;
         cierra();
       }
-      j = { dia: diaMad(f.momento), ini: t, fin: 0, modo: f.modo, trab: 0, pausa: 0, noche: 0, falta: false };
+      j = { dia: diaMad(f.momento), ini: t, fin: 0, modo: f.modo, trab: 0, pausa: 0, falta: false };
       desde = t;
       enPausa = 0;
     } else if (!j) return;
     else if (f.tipo === 'pausa' || (f.tipo === 'salida' && !enPausa)) {
       j.trab += (t - desde) / 60000;
-      if (conNoche) j.noche += nocturnos(desde, t);
       if (f.tipo === 'pausa') enPausa = t;
     } else if (f.tipo === 'vuelta' && enPausa) {
       j.pausa += (t - enPausa) / 60000;
@@ -189,6 +178,32 @@ function turnoHoyHTML() {
   return '<section class="card hoy-turno" id="hoy-turno">' + turnoHoyInterior() + '</section>';
 }
 
+/* Mis próximos turnos y la hoja de la semana: lo que se guarda en Horarios es lo que se ficha */
+const tramoTxt = (p) => p.inicio.slice(0, 5) + '–' + p.fin.slice(0, 5);
+function semanaHTML() {
+  const h = diaMad(),
+    dias = [0, 1, 2, 3, 4, 5, 6].map((n) => sumaDias(h, n)),
+    hay = FI.plan.length,
+    hoja = typeof areaConHoja === 'function' ? areaConHoja() : '';
+  return (
+    '<section class="card"><h3>Mi semana</h3>' +
+    (hay
+      ? '<ul class="fich-lista">' +
+        dias
+          .map((d) => {
+            const t = FI.plan.filter((p) => p.fecha === d);
+            return '<li><span>' + (d === h ? '<b>Hoy</b>' : diaTxt(d)) + '</span><span>' + (t.length ? '<b>' + t.map(tramoTxt).join(' · ') + '</b>' + (t.some((p) => p.modo === 'distancia') ? ' <span class="est aviso">Teletrabajo</span>' : '') : '<span class="hint">Libre</span>') + '</span></li>';
+          })
+          .join('') +
+        '</ul>'
+      : '<p class="hint">' + (FI.leido ? 'Todavía no hay horario para ti esta semana.' : 'Cargando…') + '</p>') +
+    '<div class="acciones">' +
+    (hoja ? '<button type="button" class="btn small" data-fi="hoja" data-a="' + hoja + '">Ver la hoja de horarios</button>' : '') +
+    (esMaestro() ? '<a class="btn small primary" href="#fichar-plan">' + (hay ? 'Cambiar horarios' : 'Subir el horario') + '</a>' : '') +
+    '</div></section>'
+  );
+}
+
 /* ======== Fichar ======== */
 function pararCamara() {
   if (FI.cam) FI.cam.getTracks().forEach((t) => t.stop());
@@ -213,6 +228,7 @@ function marcarHTML() {
     '<section class="card"><h3>Hoy</h3><ul class="fich-lista">' +
     (efectivos(FI.hoy).filter((f) => diaMad(f.momento) === h).map((f) => '<li><span>' + TIPO_F[f.tipo] + '<small>' + MEDIO_F[f.medio] + '</small></span><b>' + horaMad(f.momento) + '</b></li>').join('') || '<li><span class="hint">Aún no has fichado hoy.</span></li>') +
     '</ul></section>' +
+    semanaHTML() +
     '<section class="card"><h3>Fichar sin móvil</h3><p class="hint">En la tablet de la entrada puedes fichar con un PIN personal. ' + (y.pin ? 'Ya tienes PIN.' : 'Aún no lo tienes.') + '</p>' +
     '<form id="fi-pin" class="acciones" novalidate><input id="fi-pin-v" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8" placeholder="4 a 8 números" aria-label="PIN nuevo"><button class="btn small" type="submit">' + (y.pin ? 'Cambiar PIN' : 'Crear PIN') + '</button></form></section>' +
     '<p class="hint">El registro de jornada es obligatorio (art. 34.9 del Estatuto de los Trabajadores). Se guarda 4 años y puedes verlo y descargarlo en «Mis horas». No se usa tu ubicación ni tu huella.</p>'
@@ -342,46 +358,10 @@ async function enviarFichaje(paso, codigo) {
   }
 }
 
-/* ======== Correcciones ======== */
 const quienEsId = (id) => {
   const m = miembros.find((x) => x.user_id === id);
   return m ? m.nombre : id === miId && yo ? yo.nombre : 'Otra persona';
 };
-/* Quién puede responder: la parte que no la propuso */
-const puedoResponder = (f) => !f.resp && (f.autor === f.user_id ? f.user_id !== miId && (esMaestro() || puede(2)) : f.user_id === miId);
-function correccionesHTML(l) {
-  const c = l.filter((f) => f.medio === 'correccion').sort((a, z) => z.id - a.id);
-  if (!c.length) return '';
-  return (
-    '<section class="card"><h3>Correcciones</h3><ul class="fich-lista">' +
-    c
-      .map(
-        (f) =>
-          '<li><span><b>' + TIPO_F[f.tipo] + '</b> · ' + diaTxt(diaMad(f.momento)) + ' ' + horaMad(f.momento) + (f.user_id !== miId ? ' · ' + esc(f.nombre) : '') +
-          '<small>' + esc(f.motivo || '') + ' — propuesta por ' + esc(quienEsId(f.autor)) + (f.resp && f.resp.comentario ? ' · Respuesta: ' + esc(f.resp.comentario) : '') + '</small></span><span class="acciones">' +
-          (f.resp ? '<span class="est ' + (f.resp.acepta ? 'ok">Aceptada' : 'mal">En desacuerdo') + '</span>' : puedoResponder(f) ? '<button class="btn small primary" type="button" data-fi="acepta" data-id="' + f.id + '">Aceptar</button><button class="btn small" type="button" data-fi="discute" data-id="' + f.id + '">No estoy de acuerdo</button>' : '<span class="est aviso">Pendiente</span>') +
-          '</span></li>',
-      )
-      .join('') +
-    '</ul></section>'
-  );
-}
-function formCorreccion(l, persona) {
-  const ops = efectivos(l)
-    .slice(-60)
-    .reverse()
-    .map((f) => '<option value="' + f.id + '">' + TIPO_F[f.tipo] + ' · ' + diaTxt(diaMad(f.momento)) + ' ' + horaMad(f.momento) + '</option>')
-    .join('');
-  return (
-    '<details class="card"><summary><b>Proponer una corrección</b></summary><form id="fi-corr" class="col" data-p="' + esc(persona) + '" novalidate>' +
-    '<p class="hint">No cambia ni borra nada: añade un apunte que ' + (persona === miId ? 'dirección o tu encargado' : 'la persona') + ' tiene que aceptar.</p>' +
-    '<label>Qué falta o está mal<select id="fi-c-tipo"><option value="entrada">Entrada</option><option value="pausa">Pausa</option><option value="vuelta">Vuelta</option><option value="salida">Salida</option><option value="anula">Un apunte sobra (anular)</option></select></label>' +
-    '<label>Apunte que se sustituye o anula (si hay)<select id="fi-c-ref"><option value="">Ninguno: es un apunte que faltaba</option>' + ops + '</select></label>' +
-    '<label>Día y hora correctos<input id="fi-c-cuando" type="datetime-local"></label>' +
-    '<label>Motivo<input id="fi-c-motivo" type="text" maxlength="300" placeholder="Me olvidé de fichar la salida"></label>' +
-    '<button class="btn primary" type="submit">Enviar corrección</button><span class="hint" id="fi-c-msg" role="status"></span></form></details>'
-  );
-}
 
 /* ======== Mis horas y el detalle de una persona ======== */
 const mesActual = () => FI.mes || diaMad().slice(0, 7);
@@ -394,10 +374,11 @@ const selMes = () => '<div class="field"><label for="fi-mes">Mes</label><input i
 function detalleHTML(d, persona) {
   const mes = mesActual(),
     l = d.apuntes.filter((f) => f.user_id === persona),
-    js = jornadas(l, true).filter((j) => j.dia.slice(0, 7) === mes),
-    t = js.reduce((a, j) => ({ trab: a.trab + j.trab, noche: a.noche + j.noche, dist: a.dist + (j.modo === 'distancia' ? j.trab : 0) }), { trab: 0, noche: 0, dist: 0 });
+    js = jornadas(l).filter((j) => j.dia.slice(0, 7) === mes),
+    trab = js.reduce((a, j) => a + j.trab, 0),
+    dias = new Set(js.map((j) => j.dia)).size;
   return (
-    '<div class="hoy-dos"><div class="loseta marino"><span>Trabajado en el mes</span><b>' + hm(t.trab) + '</b></div><div class="loseta oro"><span>Nocturnas (22-06)</span><b>' + hm(t.noche) + '</b></div></div>' +
+    '<div class="hoy-dos"><div class="loseta marino"><span>Trabajado en el mes</span><b>' + hm(trab) + '</b></div><div class="loseta oro"><span>Días trabajados</span><b>' + dias + '</b></div></div>' +
     '<section class="card"><div class="tabla-x"><table class="tj"><thead><tr><th>Día</th><th>Entrada</th><th>Salida</th><th>Pausas</th><th>Trabajado</th><th>Tipo</th></tr></thead><tbody>' +
     (js
       .slice()
@@ -405,8 +386,6 @@ function detalleHTML(d, persona) {
       .map((j) => '<tr><td>' + diaTxt(j.dia) + '</td><td>' + horaMad(j.ini) + '</td><td>' + (j.fin ? horaMad(j.fin) : j.falta ? '<span class="est mal">Falta</span>' : '<span class="est ok">Dentro</span>') + '</td><td>' + hm(j.pausa) + '</td><td><b>' + hm(j.trab) + '</b></td><td>' + MODO_F[j.modo] + '</td></tr>')
       .join('') || '<tr><td colspan="6">Sin jornadas este mes.</td></tr>') +
     '</tbody></table></div></section>' +
-    correccionesHTML(l) +
-    formCorreccion(l, persona) +
     '<div class="acciones no-imp"><button class="btn" type="button" data-fi="csv" data-p="' + esc(persona) + '">Descargar registro (Excel)</button></div>'
   );
 }
@@ -446,7 +425,7 @@ function resumenEquipo(d) {
     .filter((p) => miArea() === 'todas' || esMaestro() || p.area === miArea())
     .map((p) => {
       const l = d.apuntes.filter((f) => f.user_id === p.id),
-        todo = jornadas(l, true),
+        todo = jornadas(l),
         js = todo.filter((j) => j.dia.slice(0, 7) === mes),
         suma_ = (f) => js.reduce((a, j) => a + f(j), 0),
         plan = d.plan.filter((x) => x.user_id === p.id),
@@ -457,37 +436,35 @@ function resumenEquipo(d) {
         pres: suma_((j) => (j.modo === 'presencial' ? j.trab : 0)),
         dist: suma_((j) => (j.modo === 'distancia' ? j.trab : 0)),
         pausa: suma_((j) => j.pausa),
-        noche: suma_((j) => j.noche),
         previsto: plan.reduce((a, x) => a + minPlan(x), 0),
         hastaHoy: hastaHoy,
         falta: js.filter((j) => j.falta).length,
-        pend: l.filter((f) => f.medio === 'correccion' && !f.resp).length,
         tele: t3 ? d3 / t3 : 0,
       });
     })
-    .filter((p) => p.pres || p.dist || p.previsto || p.falta || p.pend || miembros.some((m) => m.user_id === p.id));
+    .filter((p) => p.pres || p.dist || p.previsto || p.falta || miembros.some((m) => m.user_id === p.id));
 }
 function jornadasHTML(d) {
   const l = resumenEquipo(d),
     fila = (p) => {
       const saldo = p.pres + p.dist - p.hastaHoy;
-      const est = p.falta ? '<span class="est mal">Falta ' + (p.falta === 1 ? 'una salida' : p.falta + ' salidas') + '</span>' : p.pend ? '<span class="est aviso">Corrección pendiente</span>' : p.tele >= 0.3 ? '<span class="est mal">Teletrabajo ' + Math.round(p.tele * 100) + ' %: exige acuerdo firmado</span>' : p.tele >= 0.25 ? '<span class="est aviso">Teletrabajo ' + Math.round(p.tele * 100) + ' %</span>' : '<span class="est ok">Correcto</span>';
-      return '<tr><td><button class="link" type="button" data-fi="persona" data-p="' + esc(p.id) + '">' + esc(p.nombre) + '</button></td><td>' + hm(p.pres) + '</td><td>' + (p.dist ? hm(p.dist) : '—') + '</td><td>' + hm(p.pausa) + '</td><td>' + hm(p.noche) + '</td><td>' + (p.previsto ? hm(p.previsto) : '—') + '</td><td>' + (p.hastaHoy ? (saldo > 0 ? '+' : '') + hm(saldo) : '—') + '</td><td>' + est + '</td></tr>';
+      const est = p.falta ? '<span class="est mal">Falta ' + (p.falta === 1 ? 'una salida' : p.falta + ' salidas') + '</span>' : p.tele >= 0.3 ? '<span class="est mal">Teletrabajo ' + Math.round(p.tele * 100) + ' %: exige acuerdo firmado</span>' : p.tele >= 0.25 ? '<span class="est aviso">Teletrabajo ' + Math.round(p.tele * 100) + ' %</span>' : '<span class="est ok">Correcto</span>';
+      return '<tr><td><button class="link" type="button" data-fi="persona" data-p="' + esc(p.id) + '">' + esc(p.nombre) + '</button></td><td>' + hm(p.pres) + '</td><td>' + (p.dist ? hm(p.dist) : '—') + '</td><td>' + hm(p.pausa) + '</td><td>' + (p.previsto ? hm(p.previsto) : '—') + '</td><td>' + (p.hastaHoy ? (saldo > 0 ? '+' : '') + hm(saldo) : '—') + '</td><td>' + est + '</td></tr>';
     };
   const dentro = l.filter((p) => jornadas(d.apuntes.filter((f) => f.user_id === p.id)).some((j) => j.abierta)).length;
   return (
     '<div class="hoy-dos no-imp"><div class="loseta marino"><span>Dentro ahora</span><b>' + dentro + '</b></div><div class="loseta oro"><span>Salidas sin fichar</span><b>' + l.reduce((a, p) => a + p.falta, 0) + '</b></div></div>' +
-    '<section class="card"><h3>Registro de jornada · ' + esc(fMes(d.mes)) + ' · ' + esc(nombreLocal()) + '</h3><div class="tabla-x"><table class="tj"><thead><tr><th>Persona</th><th>Presencial</th><th>Teletrabajo</th><th>Pausas</th><th>Nocturnas</th><th>Previstas mes</th><th>Saldo a hoy</th><th>Estado</th></tr></thead><tbody>' +
+    '<section class="card"><h3>Registro de jornada · ' + esc(fMes(d.mes)) + ' · ' + esc(nombreLocal()) + '</h3><div class="tabla-x"><table class="tj"><thead><tr><th>Persona</th><th>Presencial</th><th>Teletrabajo</th><th>Pausas</th><th>Previstas mes</th><th>Saldo a hoy</th><th>Estado</th></tr></thead><tbody>' +
     ['cocina', 'barra', 'sala', 'todas']
       .map((a) => {
         const g = l.filter((p) => p.area === a);
-        return g.length ? '<tr class="grupo" data-a="' + a + '"><td colspan="8">' + AREA_F[a].toUpperCase() + '</td></tr>' + g.map(fila).join('') : a === 'todas' ? '' : '<tr class="grupo" data-a="' + a + '"><td colspan="8">' + AREA_F[a].toUpperCase() + '</td></tr><tr><td colspan="8" class="hint">Sin personas en esta área.</td></tr>';
+        return g.length ? '<tr class="grupo" data-a="' + a + '"><td colspan="7">' + AREA_F[a].toUpperCase() + '</td></tr>' + g.map(fila).join('') : a === 'todas' ? '' : '<tr class="grupo" data-a="' + a + '"><td colspan="7">' + AREA_F[a].toUpperCase() + '</td></tr><tr><td colspan="7" class="hint">Sin personas en esta área.</td></tr>';
       })
       .join('') +
     '</tbody></table></div></section>' +
     '<div class="acciones no-imp"><button class="btn primary" type="button" data-fi="csv">Descargar informe (Excel)</button><button class="btn" type="button" data-fi="imprimir">Imprimir o guardar en PDF</button>' +
     (esMaestro() ? '<button class="btn" type="button" data-fi="comprobar">Comprobar que nadie ha tocado el registro</button>' : '') +
-    '</div><p class="hint" id="fi-msg" role="status"></p><p class="hint no-imp">Toca un nombre para ver su detalle, sus correcciones y proponer una.</p>'
+    '</div><p class="hint" id="fi-msg" role="status"></p><p class="hint no-imp">Toca un nombre para ver su detalle.</p>'
   );
 }
 function vJornadas() {
@@ -517,11 +494,11 @@ function descargarCSV(persona) {
     if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
     return '"' + s.replace(/"/g, '""') + '"';
   };
-  const filas = [['Local', 'Persona', 'Área', 'Día', 'Hora', 'Apunte', 'Tipo', 'Medio', 'Motivo de la corrección', 'Autor', 'Estado', 'Registrado en servidor', 'Huella']];
+  const filas = [['Local', 'Persona', 'Área', 'Día', 'Hora', 'Apunte', 'Tipo', 'Medio', 'Registrado en servidor', 'Huella']];
   d.apuntes
     .filter((f) => (!persona || f.user_id === persona) && diaMad(f.momento).slice(0, 7) === d.mes)
     .sort((a, z) => a.nombre.localeCompare(z.nombre, 'es') || a.momento.localeCompare(z.momento))
-    .forEach((f) => filas.push([nombreLocal(), f.nombre, AREA_F[f.area] || f.area, diaMad(f.momento), horaMad(f.momento), TIPO_F[f.tipo], MODO_F[f.modo], MEDIO_F[f.medio], f.motivo || '', f.autor === f.user_id ? f.nombre : quienEsId(f.autor), f.medio !== 'correccion' ? 'Registrado' : !f.resp ? 'Pendiente' : f.resp.acepta ? 'Aceptada' : 'En desacuerdo', f.registrado, f.huella]));
+    .forEach((f) => filas.push([nombreLocal(), f.nombre, AREA_F[f.area] || f.area, diaMad(f.momento), horaMad(f.momento), TIPO_F[f.tipo], MODO_F[f.modo], MEDIO_F[f.medio], f.registrado, f.huella]));
   const url = URL.createObjectURL(new Blob(['﻿' + filas.map((f) => f.map(c).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' })),
     a = document.createElement('a');
   a.href = url;
@@ -532,8 +509,7 @@ function descargarCSV(persona) {
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
-/* ======== Horarios: presencial o teletrabajo (solo el usuario maestro) ======== */
-const DIAS_PL = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+/* Casillas de personas por área (las usa «Papeles › Enviar») */
 function personasMarcables(prefijo) {
   return ['cocina', 'barra', 'sala', 'todas']
     .map((a) => {
@@ -541,39 +517,6 @@ function personasMarcables(prefijo) {
       return g.length ? '<div><span class="area-chip" data-a="' + a + '">' + AREA_F[a] + '</span><div class="acciones">' + g.map((m) => '<label class="check"><input type="checkbox" name="' + prefijo + '" value="' + esc(m.user_id) + '"> ' + esc(m.nombre) + '</label>').join('') + '</div></div>' : '';
     })
     .join('');
-}
-function planHTML() {
-  const h = diaMad();
-  const l = FI.datos && FI.datos.de === 'plan' ? FI.datos.plan : null;
-  return (
-    '<section class="card"><h3>Añadir horas</h3><form id="fi-plan" class="col" novalidate>' +
-    '<div class="seg" role="radiogroup" aria-label="Tipo de horas"><label class="check"><input type="radio" name="pl-modo" value="presencial" checked> Presenciales (obligatorio QR en el local)</label><label class="check"><input type="radio" name="pl-modo" value="distancia"> Teletrabajo (sin QR)</label></div>' +
-    '<fieldset class="col"><legend>Quién</legend>' + personasMarcables('pl-p') + '</fieldset>' +
-    '<div class="acciones"><label>Desde<input id="pl-desde" type="date" value="' + h + '"></label><label>Hasta<input id="pl-hasta" type="date" value="' + h + '"></label><label>Entrada<input id="pl-ini" type="time" value="09:00"></label><label>Salida<input id="pl-fin" type="time" value="17:00"></label></div>' +
-    '<div class="acciones" role="group" aria-label="Días de la semana">' + DIAS_PL.map((n, i) => '<label class="check"><input type="checkbox" name="pl-d" value="' + ((i + 1) % 7) + '" checked> ' + n + '</label>').join('') + '</div>' +
-    '<label>Nota (opcional)<input id="pl-nota" type="text" maxlength="120"></label>' +
-    '<button class="btn primary" type="submit">Guardar horario</button><span class="hint" id="fi-msg" role="status"></span></form></section>' +
-    '<section class="card"><h3>Próximos 14 días</h3>' +
-    (l
-      ? l.length
-        ? '<ul class="fich-lista">' + l.map((p) => '<li><span><b>' + esc(quienEsId(p.user_id)) + '</b> · ' + diaTxt(p.fecha) + ' · ' + p.inicio.slice(0, 5) + '-' + p.fin.slice(0, 5) + '<small>' + MODO_F[p.modo] + (p.nota ? ' · ' + esc(p.nota) : '') + '</small></span><button class="btn small" type="button" data-fi="pl-quitar" data-id="' + esc(p.id) + '">Quitar</button></li>').join('') + '</ul>'
-        : '<p class="hint">Aún no hay horarios.</p>'
-      : '<p class="hint">Cargando…</p>') +
-    '</section><p class="hint">Si el teletrabajo llega al 30 % de la jornada en tres meses, la ley pide un acuerdo escrito y firmado antes de empezar (Ley 10/2021). Jornadas avisa a partir del 25 %.</p>'
-  );
-}
-function vPlan() {
-  if (!hayFichaje()) return sinNube('plan');
-  if (!esMaestro()) return ponPantalla('plan', '<section class="card estado"><strong>Solo el usuario maestro asigna horas</strong></section>');
-  ponPantalla('plan', planHTML());
-  if (FI.datos && FI.datos.de === 'plan' && Date.now() - FI.datos.t < 20000) return;
-  const h = diaMad();
-  leerPlan(h, sumaDias(h, 14))
-    .then((plan) => {
-      FI.datos = { de: 'plan', plan: plan, t: Date.now() };
-      if (pant === 'plan') ponPantalla('plan', planHTML());
-    })
-    .catch((e) => ponPantalla('plan', '<section class="card estado"><strong>No se pudieron cargar los horarios</strong><span>' + esc(errFi(e)) + '</span></section>'));
 }
 
 /* ======== Usuario maestro y tablets ======== */
@@ -638,16 +581,8 @@ $('vista').addEventListener('click', async (e) => {
     pararCamara();
     $('vista').innerHTML = '';
     vMarcar();
-  } else if (a === 'acepta' || a === 'discute') {
-    let com = '';
-    if (a === 'discute') {
-      com = window.prompt('¿Por qué no estás de acuerdo?') || '';
-      if (!com.trim()) return;
-    }
-    b.disabled = true;
-    const r = await sb.rpc('responder_correccion', { p_id: Number(b.dataset.id), p_acepta: a === 'acepta', p_comentario: com || null });
-    if (r.error) toast(errFi(r.error));
-    releer();
+  } else if (a === 'hoja') {
+    verHoja(lunesDe(hoy()), b.dataset.a);
   } else if (a === 'persona') {
     FI.persona = b.dataset.p;
     vJornadas();
@@ -664,11 +599,6 @@ $('vista').addEventListener('click', async (e) => {
     diFi('Comprobando…');
     const r = await sb.rpc('fichajes_comprobar', { p_rid: rid });
     diFi(r.error ? errFi(r.error) : r.data.ok ? '✓ Los ' + r.data.total + ' apuntes encajan: nadie ha modificado ni borrado nada.' : '⚠ El apunte ' + r.data.apunte + ' no encaja. Guarda una copia y avisa a quien administra la base de datos.');
-  } else if (a === 'pl-quitar') {
-    if (!confirmar(b, '¿Quitar este horario?')) return;
-    const r = await sb.from('jornadas_plan').delete().eq('id', b.dataset.id);
-    if (r.error) toast(errFi(r.error));
-    releer();
   } else if (a === 'q-quitar') {
     if (!confirmar(b, '¿Quitar la tablet?')) return;
     const r = await sb.rpc('quiosco_quitar', { p_id: b.dataset.id });
@@ -705,40 +635,6 @@ $('vista').addEventListener('submit', async (e) => {
     const r = await sb.rpc('poner_pin', { p_rid: rid, p_user: miId, p_pin: $('fi-pin-v').value.trim() });
     if (r.error) return toast(errFi(r.error));
     toast('PIN guardado.');
-    document.activeElement.blur();
-    releer();
-  } else if (id === 'fi-corr') {
-    const tipo = $('fi-c-tipo').value,
-      cuando = $('fi-c-cuando').value,
-      ref = $('fi-c-ref').value,
-      dice = (t) => ($('fi-c-msg').textContent = t);
-    if (tipo !== 'anula' && !cuando) return dice('Pon el día y la hora.');
-    if (tipo === 'anula' && !ref) return dice('Elige el apunte que sobra.');
-    const r = await sb.rpc('proponer_correccion', { p_rid: rid, p_user: e.target.dataset.p, p_tipo: tipo, p_momento: cuando ? new Date(cuando).toISOString() : null, p_motivo: $('fi-c-motivo').value, p_corrige: ref ? Number(ref) : null });
-    if (r.error) return dice(errFi(r.error));
-    toast('Corrección enviada. Cuenta cuando la acepten.');
-    document.activeElement.blur();
-    releer();
-  } else if (id === 'fi-plan') {
-    const f = e.target,
-      quien = [...f.querySelectorAll('[name="pl-p"]:checked')].map((x) => x.value),
-      dias = [...f.querySelectorAll('[name="pl-d"]:checked')].map((x) => Number(x.value)),
-      desde = $('pl-desde').value,
-      hasta = $('pl-hasta').value || desde,
-      ini = $('pl-ini').value,
-      fin = $('pl-fin').value,
-      modo = f.querySelector('[name="pl-modo"]:checked').value;
-    if (!quien.length) return diFi('Elige al menos una persona.');
-    if (!desde || !ini || !fin || ini === fin) return diFi('Revisa las fechas y las horas.');
-    if (hasta < desde || hasta > sumaDias(desde, 62)) return diFi('El periodo no puede pasar de dos meses.');
-    const filas = [];
-    for (let d = desde; d <= hasta; d = sumaDias(d, 1))
-      if (dias.indexOf(new Date(d + 'T12:00:00Z').getUTCDay()) >= 0) quien.forEach((u) => filas.push({ restaurante_id: rid, user_id: u, fecha: d, inicio: ini, fin: fin, modo: modo, nota: $('pl-nota').value.trim() || null }));
-    if (!filas.length) return diFi('Ese periodo no incluye ningún día marcado.');
-    diFi('Guardando…');
-    const r = await sb.from('jornadas_plan').upsert(filas, { onConflict: 'restaurante_id,user_id,fecha,inicio', ignoreDuplicates: true });
-    if (r.error) return diFi(errFi(r.error));
-    toast('Horario guardado: ' + filas.length + (filas.length === 1 ? ' turno.' : ' turnos.') + ' Los que ya existían no se cambian.');
     document.activeElement.blur();
     releer();
   } else if (id === 'fi-tablet') {

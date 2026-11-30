@@ -128,6 +128,7 @@ const LIBRE = new Set([
   'et-plato',
   'et-fecha',
   'et-resp',
+  'et-q',
   'ap-dia',
   'ap-per',
   'plan-fecha',

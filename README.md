@@ -69,3 +69,13 @@ y probar primero en el entorno de pruebas.
 - Club gratuito (prueba, alta cerrada por defecto): `club.html`, `socios.js` y `013-club.sql`.
 - Los scripts 010, 011 y 013 se ejecutan en la base **antes** de publicar la versión.
 - Pendiente antes de producción: textos de privacidad (fichaje y firma), prueba en el local y plan de copias.
+
+## Versión 4.1 (en pruebas desde el 30-11-2026)
+
+- Etiquetas: un toque por producto, un solo botón de imprimir y estado de la impresora.
+- Puente de impresión para Windows en `puente/` (se descarga como `puente-etiquetas.zip`; si cambia el programa, rehacer el zip) y `014-puente.sql`.
+- APPCC: limpieza primero y foto obligatoria en los tres registros.
+- Horarios: panel semanal y lectura de la hoja con IA (`horarios.js`, `015-horarios.sql`). Alimenta el fichaje.
+- Fichaje sin horas nocturnas ni propuestas de corrección.
+- Club: landing en `club.html` (`?estilo=a|b|c`).
+- Antes de producción: scripts 010, 011, 013, 014 y 015, en ese orden.
