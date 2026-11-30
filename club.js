@@ -2,7 +2,7 @@
    Página aparte de la app del equipo. No usa analítica ni cookies; solo guarda en el teléfono la clave
    de la tarjeta para volver a verla. */
 (() => {
-  const VERSION = 'club-0.2';
+  const VERSION = 'club-0.3';
   const CFG = window.BBC_SUPABASE || {},
     L = CFG.legal || {},
     P = new URLSearchParams(location.search),
@@ -41,12 +41,12 @@
   const legal = () =>
     '<details><summary>Protección de datos y condiciones</summary><ul>' +
     '<li><b>Responsable:</b> ' + dato(L.responsable, 'razón social') + ' · ' + dato(L.cif, 'CIF') + ' · ' + dato(L.direccion, 'domicilio') + '.</li>' +
-    '<li><b>Para qué:</b> gestionar tu alta en el club y, solo si marcas las casillas, enviarte ofertas por el medio elegido o adaptarlas a tus visitas.</li>' +
+    '<li><b>Para qué:</b> gestionar tu alta en el club y sus ventajas (la fecha de nacimiento, si la das, para el detalle de cumpleaños) y, solo si marcas las casillas, enviarte ofertas por el medio elegido o adaptarlas a tus visitas.</li>' +
     '<li><b>Base:</b> tu alta (condiciones del club) y tu consentimiento para cada tipo de envío. Puedes retirarlo cuando quieras.</li>' +
     '<li><b>Quién los recibe:</b> los proveedores técnicos necesarios (base de datos en la Unión Europea). No se venden.</li>' +
     '<li><b>Cuánto tiempo:</b> mientras seas socio. Al darte de baja se borran.</li>' +
     '<li><b>Tus derechos:</b> acceso, rectificación, supresión, oposición, limitación y portabilidad en ' + dato(L.email, 'correo de privacidad') + '. Puedes reclamar ante la AEPD (aepd.es).</li>' +
-    '<li><b>Condiciones:</b> alta gratuita, para mayores de 18 años, personal e intransferible. Las ventajas se anunciarán antes de su uso.</li></ul></details>';
+    '<li><b>Condiciones:</b> alta gratuita, para mayores de 18 años, personal e intransferible. Ventajas: café o postre invitado al estrenar la tarjeta; invitación en la octava visita; un detalle durante el mes de cumpleaños, si facilitas la fecha; y primicia de carta nueva y noches especiales, si aceptas los avisos.</li></ul></details>';
 
   async function alta() {
     const i = await rpc('club_info', { p_rid: rid });
@@ -57,7 +57,7 @@
         '<label>Nombre<input id="nombre" autocomplete="given-name" maxlength="80" required></label>' +
         '<label>Correo<input id="correo" type="email" autocomplete="email" maxlength="120" required></label>' +
         '<label>Móvil (opcional)<input id="tel" type="tel" autocomplete="tel" maxlength="20"></label>' +
-        '<label>Fecha de nacimiento (opcional)<input id="nac" type="date" autocomplete="bday"></label>' +
+        '<label>Fecha de nacimiento (opcional, para tu detalle de cumpleaños)<input id="nac" type="date" autocomplete="bday"></label>' +
         '<label class="marca"><input type="checkbox" id="mayor"> <span>Tengo 18 años o más y acepto las condiciones del club. *</span></label>' +
         marcas() +
         '<button type="submit">Unirme gratis</button><p id="msg" role="alert"></p></form>',
