@@ -167,7 +167,16 @@ function nuevoClick2(b, a) {
     releerAlbaran();
     return true;
   }
+  if (a === 'sc-luego') {
+    dejarParaLuego();
+    return true;
+  }
   if (a === 'sc-cancelar') {
+    /* Descartar uno de la cola lo quita de ella (con un segundo toque, para no perderlo sin querer) */
+    if (escaneo && escaneo.cola && escaneo.estado === 'revisar') {
+      if (!confirmar(b, 'Pulsa otra vez')) return true;
+      quitarDeCola(escaneo.cola);
+    }
     if (escaneo && escaneo.corte) escaneo.corte.abort();
     /* Al cancelar una segunda lectura se vuelve a la revisión que ya había */
     escaneo = (escaneo && escaneo.volver) || null;

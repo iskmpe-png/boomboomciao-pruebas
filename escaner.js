@@ -83,19 +83,21 @@ async function leerTandas(pr, imgs, nivel, signal) {
 }
 /* Lo que se espera a la lectura rápida antes de pasar a la otra */
 const topeRapida = (paginas) => 40000 + Math.max(0, paginas - 1) * 10000;
-async function leerAlbaran(pr, imgs, mio) {
+/* vivo(): si aún se quiere el resultado (la pantalla de espera, o seguir en la cola) */
+async function leerAlbaran(pr, imgs, mio, vivo = () => escaneo === mio) {
   const corte = (mio.corte = new AbortController()),
     reloj = setTimeout(() => corte.abort(), topeRapida(imgs.length));
   try {
     const d = await leerTandas(pr, imgs, 'simple', corte.signal);
     if (desvio(d) < 9) return d;
   } catch (e) {
-    if (escaneo !== mio) throw e;
+    if (!vivo()) throw e;
   } finally {
     clearTimeout(reloj);
   }
   mio.repaso = true;
   if (pant === 'compras' && escaneo === mio) vCompras();
+  if (!vivo()) throw new Error('cancelado');
   mio.corte = new AbortController();
   return leerTandas(pr, imgs, 'alto', mio.corte.signal);
 }
@@ -111,11 +113,11 @@ function esperaLectura(n, extra) {
   return mio;
 }
 /* Lo leído → la pantalla de revisión */
-function montarRevision(d, archivos, fuente) {
+function montarRevision(d, archivos, fuente, zona) {
   const prov = String((d && d.proveedor) || '').trim(),
     pvx = proveedores().filter((x) => norm(x) === norm(prov))[0] || prov,
     memo = memoriaAlbaranes();
-  const lineas = (Array.isArray(d && d.lineas) ? d.lineas : []).map((l) => lineaEscaneada(l, pvx, memo));
+  const lineas = (Array.isArray(d && d.lineas) ? d.lineas : []).map((l) => lineaEscaneada(l, pvx, memo, zona));
   lineas.forEach((l) => proponer(l, pvx));
   const fe = /^\d{4}-\d{2}-\d{2}$/.test((d && d.fecha) || '') ? d.fecha : hoy();
   return {
@@ -129,6 +131,8 @@ function montarRevision(d, archivos, fuente) {
     /* Los archivos leídos se guardan como prueba de la compra */
     archivos: archivos,
     recibe: miNombre(),
+    /* La zona elegida al subirlo (los de la cola) */
+    area: zona || '',
     /* Para avisar si las cuentas no cuadran y poder volver a leerlo */
     fuente: fuente,
     cuadra: desvio(d) <= 0.03,
@@ -147,6 +151,7 @@ async function releerAlbaran() {
     const n = montarRevision(d, antes.archivos, antes.fuente);
     n.recibe = antes.recibe;
     n.area = antes.area;
+    n.cola = antes.cola;
     escaneo = n;
   } catch (e) {
     if (escaneo !== mio) return;
@@ -154,6 +159,31 @@ async function releerAlbaran() {
     toast(errIA(e));
   }
   if (pant === 'compras') vCompras();
+}
+/* Los archivos de UN albarán → las fotos y el encargo que se mandan a leer */
+async function prepararLectura(archivos) {
+  const textos = [],
+    imgs = [];
+  /* Fotos a 1800 puntos: de sobra para leerlas y suben antes */
+  (await enParalelo(archivos, (f) => leerDocumento(f, 1800), 3)).forEach((d) => {
+    textos.push(...d.textos);
+    imgs.push(...d.imagenes);
+  });
+  const pr =
+    'Esto es UN albarán o factura de proveedor de un restaurante en España' + (imgs.length > 1 ? ', en varias páginas' : '') + '. Extrae los datos y responde SOLO con JSON con esta forma exacta:\n' +
+    '{"proveedor":"nombre comercial del proveedor","fecha":"AAAA-MM-DD","albaran":"número de albarán o factura","base_imponible":número sin IVA o null,"total":número con IVA o null,"lineas":[{"descripcion":"nombre del producto tal como está escrito","cantidad":número,"unidad":"kg"|"l"|"ud"|"caja","unidades_por_caja":número o null,"contenido":número o null,"contenido_unidad":"g"|"kg"|"ml"|"cl"|"l"|null,"precio":número,"importe":número}]}\n' +
+    'Cómo rellenar cada línea, copiando lo que pone el documento SIN hacer tú las cuentas:\n' +
+    '- descripcion: copia el texto del producto letra por letra (mismas palabras, abreviaturas, marcas y medidas). No lo traduzcas, resumas ni corrijas.\n' +
+    '- cantidad y unidad: lo que factura el documento, con su unidad. KG → "kg"; L o LTR → "l"; cajas o packs → "caja" y cantidad = cuántas cajas; UD, UN, botes, botellas, latas, bolsas, bandejas o paquetes sueltos → "ud" y cantidad = cuántos.\n' +
+    '- unidades_por_caja: SOLO cuando unidad es "caja": cuántas unidades trae cada caja (en "24x33cl" son 24). Si no lo dice, null.\n' +
+    '- contenido y contenido_unidad: SOLO con "ud" o "caja": cuánto pesa o trae CADA unidad suelta ("Nata 1L" → 1 y "l"; "Rúcula bandeja 125 g" → 125 y "g"; en "24x33cl" → 33 y "cl"). Si no lo dice en ningún sitio, null. No lo inventes.\n' +
+    '- precio: precio de UNA unidad facturada (de una caja si unidad es "caja"), sin IVA y con el descuento de la línea ya aplicado.\n' +
+    '- importe: importe de la línea sin IVA.\n' +
+    'Números con punto decimal. Si un dato no se lee, null. No inventes líneas. No incluyas como línea los totales, el IVA, los portes ni los descuentos generales.\n' +
+    'Proveedores conocidos: ' +
+    proveedores().join(', ') +
+    (textos.length ? '\n\nTEXTO DEL DOCUMENTO (las columnas van separadas por ;):\n' + textos.join('\n').slice(0, 30000) : '');
+  return { pr: pr, imgs: imgs };
 }
 async function escanear() {
   if (!sAPI) {
@@ -165,31 +195,11 @@ async function escanear() {
   if (!fs.length) return;
   const mio = esperaLectura(fs.length);
   try {
-    const textos = [],
-      imgs = [];
-    /* Fotos a 1800 puntos: de sobra para leerlas y suben antes */
-    (await enParalelo(fs, (f) => leerDocumento(f, 1800), 3)).forEach((d) => {
-      textos.push(...d.textos);
-      imgs.push(...d.imagenes);
-    });
-    const pr =
-      'Esto es UN albarán o factura de proveedor de un restaurante en España' + (imgs.length > 1 ? ', en varias páginas' : '') + '. Extrae los datos y responde SOLO con JSON con esta forma exacta:\n' +
-      '{"proveedor":"nombre comercial del proveedor","fecha":"AAAA-MM-DD","albaran":"número de albarán o factura","base_imponible":número sin IVA o null,"total":número con IVA o null,"lineas":[{"descripcion":"nombre del producto tal como está escrito","cantidad":número,"unidad":"kg"|"l"|"ud"|"caja","unidades_por_caja":número o null,"contenido":número o null,"contenido_unidad":"g"|"kg"|"ml"|"cl"|"l"|null,"precio":número,"importe":número}]}\n' +
-      'Cómo rellenar cada línea, copiando lo que pone el documento SIN hacer tú las cuentas:\n' +
-      '- descripcion: copia el texto del producto letra por letra (mismas palabras, abreviaturas, marcas y medidas). No lo traduzcas, resumas ni corrijas.\n' +
-      '- cantidad y unidad: lo que factura el documento, con su unidad. KG → "kg"; L o LTR → "l"; cajas o packs → "caja" y cantidad = cuántas cajas; UD, UN, botes, botellas, latas, bolsas, bandejas o paquetes sueltos → "ud" y cantidad = cuántos.\n' +
-      '- unidades_por_caja: SOLO cuando unidad es "caja": cuántas unidades trae cada caja (en "24x33cl" son 24). Si no lo dice, null.\n' +
-      '- contenido y contenido_unidad: SOLO con "ud" o "caja": cuánto pesa o trae CADA unidad suelta ("Nata 1L" → 1 y "l"; "Rúcula bandeja 125 g" → 125 y "g"; en "24x33cl" → 33 y "cl"). Si no lo dice en ningún sitio, null. No lo inventes.\n' +
-      '- precio: precio de UNA unidad facturada (de una caja si unidad es "caja"), sin IVA y con el descuento de la línea ya aplicado.\n' +
-      '- importe: importe de la línea sin IVA.\n' +
-      'Números con punto decimal. Si un dato no se lee, null. No inventes líneas. No incluyas como línea los totales, el IVA, los portes ni los descuentos generales.\n' +
-      'Proveedores conocidos: ' +
-      proveedores().join(', ') +
-      (textos.length ? '\n\nTEXTO DEL DOCUMENTO (las columnas van separadas por ;):\n' + textos.join('\n').slice(0, 30000) : '');
+    const f = await prepararLectura(fs);
     if (escaneo !== mio) return;
-    const d = await leerAlbaran(pr, imgs, mio);
+    const d = await leerAlbaran(f.pr, f.imgs, mio);
     if (escaneo !== mio) return;
-    escaneo = montarRevision(d, fs, { pr: pr, imgs: imgs });
+    escaneo = montarRevision(d, fs, f);
   } catch (e) {
     /* Cancelado mientras se leía: no se pisa nada */
     if (escaneo !== mio) return;
@@ -199,7 +209,7 @@ async function escanear() {
 }
 /* Una línea leída por la IA → línea de la app. El nombre y la unidad son los del albarán, salvo que
    ya esté enlazada a un producto en kg o L, o que otra vez se corrigiera a mano */
-function lineaEscaneada(l, pvx, memo) {
+function lineaEscaneada(l, pvx, memo, zona) {
   const u = ['kg', 'l', 'ud'].indexOf(l.unidad) >= 0 ? l.unidad : 'ud',
     c = Number(l.cantidad) || 0,
     im = Number(l.importe) || 0;
@@ -225,7 +235,7 @@ function lineaEscaneada(l, pvx, memo) {
     mlIA = enCaja && cu && cu[0] === 'l' ? (Number(l.contenido) || 0) * cu[1] : 0;
   let caja = null;
   if (antes && antes.caja) caja = { cajas: c, n: antes.caja.n, ml: antes.caja.ml, precio: r3(pr) };
-  else if (!(antes && antes.sinCaja) && zonaCompra(pvx) === 'barra' && (enCaja || (texto && pr >= 4)))
+  else if (!(antes && antes.sinCaja) && (zona || zonaCompra(pvx)) === 'barra' && (enCaja || (texto && pr >= 4)))
     caja = { cajas: c, n: nCaja || (p && p.caja && p.caja.n) || 0, ml: mlIA || (texto && texto.ml) || (p && p.caja && p.caja.ml) || 0, precio: r3(pr) };
   /* Una caja fuera de barra es una unidad con todo su contenido */
   const total = enCaja && nCaja && Number(l.contenido) > 0 ? Number(l.contenido) * nCaja : l.contenido;
@@ -390,7 +400,9 @@ function vEscaneo() {
       '</span><div class="acciones"><button class="btn primary" type="button" data-act="escanear">Probar con otro archivo</button><button class="btn" type="button" data-act="sc-cancelar">Cancelar</button></div></section>'
     );
   return (
-    '<form id="form-scan" class="col" novalidate><section class="card"><h2>Revisa el albarán</h2><p class="hint">Comprueba lo que leyó la IA antes de guardar. Puedes corregir cualquier dato: la app lo recordará la próxima vez.</p>' +
+    '<form id="form-scan" class="col" novalidate><section class="card"><h2>Revisa el albarán</h2>' +
+    (e.cola ? '<p class="hint"><b>De la cola</b> · quedan ' + Math.max(0, colaVista().length - 1) + ' más por revisar.</p>' : '') +
+    '<p class="hint">Comprueba lo que leyó la IA antes de guardar. Puedes corregir cualquier dato: la app lo recordará la próxima vez.</p>' +
     '<div class="ficha"><div class="field"><label for="sc-prov">Proveedor</label><input id="sc-prov" data-scg="proveedor" type="text" list="dl-proveedores" autocomplete="off" value="' +
     esc(e.proveedor) +
     '"></div>' +
@@ -463,7 +475,9 @@ function vEscaneo() {
       )
       .join('') +
     '</div></section>' +
-    '<div class="acciones"><button class="btn primary" type="submit">Guardar compra</button><button class="btn" type="button" data-act="sc-cancelar">Descartar</button></div></form>'
+    '<div class="acciones"><button class="btn primary" type="submit">' + (e.cola ? 'Guardar y seguir' : 'Guardar compra') + '</button>' +
+    (e.cola ? '<button class="btn" type="button" data-act="sc-luego">Dejar para luego</button>' : '') +
+    '<button class="btn" type="button" data-act="sc-cancelar">' + (e.cola ? 'Descartar este' : 'Descartar') + '</button></div></form>'
   );
 }
 async function guardarEscaneo() {
@@ -594,4 +608,5 @@ async function guardarEscaneo() {
       (fuera ? ' · ' + fuera + (fuera === 1 ? ' línea se guardó sin entrar en Precios' : ' líneas se guardaron sin entrar en Precios') : '') +
       (pend.length ? ' · ' + pend.length + (pend.length === 1 ? ' cambio queda pendiente' : ' cambios quedan pendientes') + ' de aprobar' : ''),
   );
+  if (e.cola) trasGuardarCola(e.cola);
 }
