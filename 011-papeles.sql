@@ -116,7 +116,7 @@ begin
       raise exception 'Dibuja tu firma en el recuadro.'; end if;
   elsif p_resultado = 'no_conforme' then
     if length(trim(coalesce(p_comentario, ''))) < 5 then raise exception 'Explica por qué no estás conforme.'; end if;
-  elsif p_resultado <> 'leido' or d.requiere <> 'lectura' then
+  elsif p_resultado is distinct from 'leido' or d.requiere <> 'lectura' then
     raise exception 'Respuesta no válida.';
   end if;
   v_sello := encode(extensions.digest(convert_to(concat_ws('|', p_id, d.huella, auth.uid(), p_resultado,
