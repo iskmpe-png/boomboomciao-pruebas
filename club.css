@@ -56,6 +56,11 @@ button:disabled { opacity: 0.55; }
 .sellos li.si { background: var(--acento); border: 2px solid var(--acento); color: var(--acento-tinta); font-size: 1.4rem; }
 .premios { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .premios li { background: #fcf0d0; border-radius: 14px; padding: 12px; font-weight: 700; }
+.guardar { display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--linea); border-radius: 20px; padding: 16px; }
+.guardar.falta-guardar { border: 2px solid var(--acento); background: #fcf0d0; }
+.guardar p { font-size: 0.9rem; }
+.guardar .botones { display: flex; flex-direction: column; gap: 8px; }
+a.suave { display: inline-flex; align-items: center; justify-content: center; min-height: 56px; padding: 0 24px; border-radius: 30px; background: #fff; color: var(--acento); border: 1.5px solid var(--linea); font-weight: 700; text-decoration: none; }
 .numero { font: 800 2.6rem 'Bricolage Grotesque', sans-serif; letter-spacing: 0.12em; }
 #msg { font-weight: 600; color: var(--acento); min-height: 1.5em; }
 @media (max-width: 360px) { .ventajas { grid-template-columns: 1fr; } }

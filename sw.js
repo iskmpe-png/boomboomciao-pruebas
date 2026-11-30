@@ -1,6 +1,6 @@
 /* Boom Boom Ciao: guarda la app en el dispositivo para que abra sin conexión.
    Sube el número de versión cada vez que publiques cambios. */
-const CACHE = 'bbc-v46';
+const CACHE = 'bbc-v47';
 const BASE = [
   "./",
   "index.html",

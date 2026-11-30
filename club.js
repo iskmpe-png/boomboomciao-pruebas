@@ -2,7 +2,7 @@
    Página aparte de la app del equipo. No usa analítica ni cookies; solo guarda en el teléfono la clave
    de la tarjeta para volver a verla. */
 (() => {
-  const VERSION = 'club-0.4';
+  const VERSION = 'club-0.5';
   const CFG = window.BBC_SUPABASE || {},
     L = CFG.legal || {},
     P = new URLSearchParams(location.search),
@@ -13,14 +13,54 @@
   const $ = (i) => document.getElementById(i);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const dato = (v, que) => (v ? esc(v) : '<span class="falta">[' + que + ' pendiente]</span>');
+  /* La clave de la tarjeta también se tiene en memoria: en modo privado el navegador no deja guardarla */
+  let enMemoria = '';
   const clave = (v) => {
+    if (v !== undefined) enMemoria = v;
     try {
-      if (v === undefined) return localStorage.getItem(LLAVE) || '';
+      if (v === undefined) return enMemoria || localStorage.getItem(LLAVE) || '';
       if (v) localStorage.setItem(LLAVE, v);
       else localStorage.removeItem(LLAVE);
     } catch (e) {}
-    return v || '';
+    return v || (v === undefined ? enMemoria : '');
   };
+  const guardada = (si) => {
+    try {
+      if (si === undefined) return localStorage.getItem(LLAVE + '.guardada') === clave();
+      localStorage.setItem(LLAVE + '.guardada', clave());
+    } catch (e) {}
+    return false;
+  };
+  /* El enlace personal: la clave va detrás de # y por eso no viaja al servidor que sirve la página */
+  const enlacePersonal = () => new URL('club.html?l=' + rid + '#t=' + clave(), location.href.split('#')[0]).href;
+  const guardarHTML = () =>
+    '<div class="guardar' + (guardada() ? '' : ' falta-guardar') + '" id="guardar"><h3>' + (guardada() ? 'Tu enlace personal' : 'Guarda tu tarjeta') + '</h3>' +
+    '<p>Si cambias de móvil o se borra el navegador, la abres con tu enlace. Es personal: quien lo tenga puede usar tu tarjeta.</p><div class="botones">' +
+    (navigator.share ? '<button type="button" id="g-share">Guardar mi tarjeta</button>' : '') +
+    '<a class="suave" id="g-mail" href="mailto:?subject=' + encodeURIComponent('Mi tarjeta del club') + '&body=' + encodeURIComponent('Abre este enlace para ver tu tarjeta. No lo compartas.\n\n' + enlacePersonal()) + '">Enviármela por correo</a>' +
+    '<button type="button" class="suave" id="g-copy">Copiar enlace</button></div><p id="g-msg" role="status"></p></div>';
+  function activaGuardar() {
+    const hecho = (t) => {
+      guardada(true);
+      if (!$('guardar')) return;
+      $('guardar').classList.remove('falta-guardar');
+      $('g-msg').textContent = t;
+    };
+    if ($('g-share'))
+      $('g-share').addEventListener('click', async () => {
+        try {
+          await navigator.share({ title: 'Mi tarjeta del club', text: 'Mi tarjeta del club (enlace personal)', url: enlacePersonal() });
+          hecho('Hecho. Búscalo donde lo hayas enviado o guardado.');
+        } catch (e) {}
+      });
+    $('g-mail').addEventListener('click', () => hecho('Se abre tu correo: envíatelo a ti.'));
+    $('g-copy').addEventListener('click', () => {
+      navigator.clipboard.writeText(enlacePersonal()).then(
+        () => hecho('Enlace copiado: pégalo en tus notas o en un mensaje para ti.'),
+        () => window.prompt('Copia tu enlace', enlacePersonal()),
+      );
+    });
+  }
   const pon = (h) => (caja.innerHTML = h);
   if (CFG.entorno === 'pruebas') $('prueba').hidden = false;
   const completo = CFG.url && window.supabase && /^[0-9a-f-]{36}$/i.test(rid);
@@ -46,7 +86,7 @@
     '<li><b>Quién los recibe:</b> los proveedores técnicos necesarios (base de datos en la Unión Europea). No se venden.</li>' +
     '<li><b>Cuánto tiempo:</b> mientras seas socio. Al darte de baja se borran.</li>' +
     '<li><b>Tus derechos:</b> acceso, rectificación, supresión, oposición, limitación y portabilidad en ' + dato(L.email, 'correo de privacidad') + '. Puedes reclamar ante la AEPD (aepd.es).</li>' +
-    '<li><b>Condiciones:</b> alta gratuita, para mayores de 18 años, personal e intransferible. Un sello por visita y día, al enseñar la tarjeta. Ventajas: café o postre invitado al estrenar la tarjeta; invitación en la octava visita; un detalle durante el mes de cumpleaños, si facilitas la fecha; y primicia de carta nueva y noches especiales, si aceptas los avisos.</li></ul></details>';
+    '<li><b>Condiciones:</b> alta gratuita, para mayores de 18 años, personal e intransferible. Una tarjeta por persona y correo. Un sello por visita y día, al enseñar la tarjeta. Ventajas: café o postre invitado al estrenar la tarjeta; invitación en la octava visita; un detalle durante el mes de cumpleaños, si facilitas la fecha; y primicia de carta nueva y noches especiales, si aceptas los avisos.</li></ul></details>';
 
   async function alta() {
     const i = await rpc('club_info', { p_rid: rid });
@@ -135,11 +175,13 @@
     pon(
       '<div class="tarjeta"><h3>Club ' + esc(f.local) + '</h3><div class="numero">' + String(f.numero).padStart(6, '0') + '</div><div>' + esc(f.nombre) + ' · Socio gratuito</div></div>' +
         '<div id="vivo" class="vivo"><p>Cargando tus sellos…</p></div>' +
+        guardarHTML() +
         '<form id="p"><h3>Mis avisos</h3>' + marcas(f) + '<button type="submit">Guardar</button><p id="msg" role="status">' + esc(aviso || '') + '</p></form>' +
         '<button type="button" class="suave" id="baja">Darme de baja y borrar mis datos</button>',
     );
     /* Quien ya es socio ve su tarjeta nada más entrar */
     if (!aviso) caja.scrollIntoView();
+    activaGuardar();
     pararReloj();
     qrPuesto = '';
     pintaVivo();
@@ -170,5 +212,25 @@
   }
   document.getElementById('legal').innerHTML = legal();
   if (!completo) return pon('<h2>Únete</h2><p>Para apuntarte, escanea el código QR que hay en tu mesa.</p>');
-  (clave() ? tarjeta() : alta()).catch(() => pon('<h2>Únete</h2><p>Ahora mismo no se puede completar. Inténtalo más tarde.</p>'));
+  /* Si se llega con el enlace personal, se abre esa tarjeta y se quita la clave de la barra */
+  const pase = /^#t=([0-9a-f]{48})$/.exec(location.hash);
+  if (pase) history.replaceState(null, '', location.pathname + location.search);
+  window.addEventListener('hashchange', () => {
+    if (/^#t=/.test(location.hash)) location.reload();
+  });
+  async function entrar() {
+    if (pase) {
+      if (await rpc('club_ficha', { p_clave: pase[1] })) {
+        clave(pase[1]);
+        guardada(true);
+        return tarjeta();
+      }
+    }
+    await (clave() ? tarjeta() : alta());
+    if (pase) {
+      caja.insertAdjacentHTML('afterbegin', '<p class="falta" role="alert">Ese enlace ya no vale. Pide en el restaurante que te recuperen la tarjeta.</p>');
+      caja.scrollIntoView();
+    }
+  }
+  entrar().catch(() => pon('<h2>Únete</h2><p>Ahora mismo no se puede completar. Inténtalo más tarde.</p>'));
 })();
