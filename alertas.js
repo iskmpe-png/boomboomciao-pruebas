@@ -29,7 +29,7 @@ function finEdicion() {
 function alertas() {
   const t0 = Date.now() - 90 * 864e5;
   return S.productos
-    .filter((p) => p.anterior > 0 && p.precio !== p.anterior && p.actualizado && new Date(p.actualizado).getTime() > t0)
+    .filter((p) => enZona(p) && p.anterior > 0 && p.precio !== p.anterior && p.actualizado && new Date(p.actualizado).getTime() > t0)
     .sort((a, z) => z.actualizado.localeCompare(a.actualizado));
 }
 function spark(p) {

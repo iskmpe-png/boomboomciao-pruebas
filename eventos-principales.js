@@ -363,7 +363,7 @@ V.addEventListener('click', (e) => {
     }
     msgDictado('inv-dictado', r);
   } else if (a === 'sumar-merma') {
-    const r = leerDictado($('me-dictado').value),
+    const r = leerDictado($('me-dictado').value, area ? new Map(S.productos.filter(enZona).map((p) => [norm(p.nombre), p])) : undefined),
       f = $('me-fecha').value || hoy();
     r.ok.forEach((x) =>
       addMerma({

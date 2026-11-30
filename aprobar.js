@@ -33,7 +33,7 @@ function filaPend(y, conCompra) {
   );
 }
 function pendientesHTML() {
-  const l = puede(2) ? pendientesMios() : pendientesTodos();
+  const l = (puede(2) ? pendientesMios() : pendientesTodos()).filter((y) => verZona(areaPend(y.x)));
   if (!l.length) return '';
   return (
     '<section class="card pend-card"><h3>' + (puede(2) ? 'Por aprobar' : 'Pendientes de aprobar') + ' (' + l.length + ')</h3><p class="hint">' +
@@ -104,6 +104,9 @@ V.addEventListener('click', (e) => {
   if (!puedeArea(areaPend(x))) return toast('Tu usuario no puede aprobar cambios de esa área.');
   if (b.dataset.act === 'pd-no') {
     if (!confirmar(b, '¿Descartar?')) return;
+    const l = c.lineas[x.k],
+      t = { nuevo: 'nuevo', precio: 'act', formato: 'pasar' }[x.tipo];
+    if (l && l.desc && (l.no || (l.no = [])).indexOf(t) < 0) l.no.push(t);
     quitarPend(c, x.id);
     toast('Descartado. Precios no cambia.');
     pintar();

@@ -17,7 +17,7 @@ function porPedir() {
   const s = stockActual();
   if (!s) return [];
   return S.productos
-    .filter((p) => p.minimo > 0 && (Number(s.m[p.id]) || 0) < p.minimo)
+    .filter((p) => enZona(p) && p.minimo > 0 && (Number(s.m[p.id]) || 0) < p.minimo)
     .map((p) => ({ p: p, stock: Number(s.m[p.id]) || 0, pedir: r3(p.minimo - (Number(s.m[p.id]) || 0)) }));
 }
 /* ---- Compras ---- */
@@ -202,7 +202,7 @@ function vCompras() {
       ? '<div class="field"><label for="f-cprov">Proveedor</label><select id="f-cprov"><option value="">Todos</option>' + provs.map((p) => '<option' + (p === filCompra ? ' selected' : '') + '>' + esc(p) + '</option>').join('') + '</select></div>'
       : '') +
     '<div class="rows" id="lista-compras"></div></section></div>' +
-    '<div class="col"><section class="card"><h3>Por proveedor</h3><div class="barras" id="c-prov"></div></section><section class="card"><h3>Archivo de albaranes</h3><div id="c-arch"></div></section></div></div>';
+    '<div class="col"><section class="card"><h3>Por proveedor</h3><div class="barras" id="c-prov"></div></section>' + (area ? '' : '<section class="card"><h3>Archivo de albaranes</h3><div id="c-arch"></div></section>') + '</div></div>';
   listaCompras();
   repasarFormatos();
   cargarEspacio();
