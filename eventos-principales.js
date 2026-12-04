@@ -361,8 +361,11 @@ V.addEventListener('click', (e) => {
     /* Desde el general se entra a contar en la zona, como si se eligiera arriba */
     $('area-sel').value = b.dataset.v;
     $('area-sel').dispatchEvent(new Event('change'));
-  } else if (a === 'sumar-inv') {
-    const r = leerDictado($('inv-dictado').value, nombresInv());
+  } else if (a === 'sumar-inv' || a === 'sumar-inv-ok') {
+    const mapa = nombresInv(),
+      rev = a === 'sumar-inv-ok',
+      r = rev ? leerRevision() : leerDictado($('inv-dictado').value, mapa);
+    if (!rev && area && revisionInv(r, mapa)) return;
     if (r.ok.length && area) {
       const v = abierto(true);
       r.ok.forEach((x) => {
